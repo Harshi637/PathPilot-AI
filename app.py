@@ -1,3 +1,4 @@
+
 import json
 import os
 from datetime import datetime
@@ -71,16 +72,19 @@ for career_role in ALL_ROLES:
 # ==================================================
 
 def get_recommended_role(profile):
+
     role = profile.get("target_role")
 
     if role in CAREER_REQUIREMENTS:
         return role
 
     recommendations = recommend_careers(profile)
+
     return recommendations[0]["role"] if recommendations else None
 
 
 def recommend_careers(profile):
+
     current_skills = profile.get("current_skills", {}) or {}
     interests = profile.get("interests", []) or []
     target_domain = profile.get("target_domain", "")
@@ -88,6 +92,7 @@ def recommend_careers(profile):
     recommendations = []
 
     for role_name in ALL_ROLES:
+
         details = get_role_details(role_name) or {}
         required_skills = CAREER_REQUIREMENTS.get(role_name, {})
         total = len(required_skills)
@@ -118,7 +123,12 @@ def recommend_careers(profile):
     )
 
 
+# ==================================================
+# 4. CORRECTED SKILL GAP ANALYSIS
+# ==================================================
+
 def calculate_skill_gaps(profile):
+
     role_name = profile.get("target_role")
 
     if role_name not in CAREER_REQUIREMENTS:
@@ -129,23 +139,53 @@ def calculate_skill_gaps(profile):
 
     current_skills = profile.get("current_skills", {}) or {}
     weak_skills = profile.get("assessment_weak_skills", []) or []
+
     results = []
 
     for skill, required in CAREER_REQUIREMENTS[role_name].items():
-        current = current_skills.get(skill)
 
-        if skill in weak_skills:
-            status = "Needs practice"
-            gap = max(1, required - (current or 1))
-        elif current is None:
-            status = "Not reported"
-            gap = None
+        current = current_skills.get(skill)
+        assessment_weak = skill in weak_skills
+        gap = None
+        assessment_note = ""
+
+        if current is None:
+
+            if assessment_weak:
+                status = "Needs practice"
+                assessment_note = (
+                    "Your assessment identified this skill as an area "
+                    "that needs improvement."
+                )
+            else:
+                status = "Not reported"
+
         elif current < required:
-            status = "Skill gap"
+
             gap = required - current
+
+            if assessment_weak:
+                status = "Needs practice"
+                assessment_note = (
+                    "Your reported proficiency and assessment results "
+                    "both indicate that this skill needs improvement."
+                )
+            else:
+                status = "Skill gap"
+
         else:
-            status = "Requirement met"
+
             gap = 0
+
+            if assessment_weak:
+                status = "Assessment mismatch"
+                assessment_note = (
+                    "Your reported proficiency meets the requirement, "
+                    "but your assessment indicates a weakness. "
+                    "Consider retaking the assessment."
+                )
+            else:
+                status = "Requirement met"
 
         results.append({
             "skill": skill,
@@ -153,13 +193,15 @@ def calculate_skill_gaps(profile):
             "required": required,
             "gap": gap,
             "status": status,
+            "assessment_note": assessment_note,
         })
 
     priority = {
         "Needs practice": 0,
         "Skill gap": 1,
-        "Not reported": 2,
-        "Requirement met": 3,
+        "Assessment mismatch": 2,
+        "Not reported": 3,
+        "Requirement met": 4,
     }
 
     return sorted(
@@ -171,7 +213,12 @@ def calculate_skill_gaps(profile):
     )
 
 
+# ==================================================
+# 5. PERSONALIZED LEARNING ROADMAP
+# ==================================================
+
 def generate_learning_roadmap(profile):
+
     role_name = get_recommended_role(profile)
 
     if not role_name:
@@ -196,6 +243,7 @@ def generate_learning_roadmap(profile):
 
     details = get_role_details(role_name) or {}
     projects = details.get("projects", []) or []
+
     weeks = int(profile.get("target_timeline_weeks", 12))
     hours = int(profile.get("learning_hours_per_week", 10))
 
@@ -209,13 +257,16 @@ def generate_learning_roadmap(profile):
     roadmap = []
 
     for week in range(1, weeks + 1):
+
         skill = skills[(week - 1) % len(skills)]
         cycle = (week - 1) // len(skills)
         activity = activities[min(cycle, 3)]
         project = None
 
         if week == weeks and projects:
-            activity = "Complete your final project and revise key concepts."
+            activity = (
+                "Complete your final project and revise key concepts."
+            )
             project = projects[0]
 
         roadmap.append({
@@ -230,10 +281,11 @@ def generate_learning_roadmap(profile):
 
 
 # ==================================================
-# 4. GEMINI WRITTEN-ANSWER EVALUATION
+# 6. GEMINI WRITTEN-ANSWER EVALUATION
 # ==================================================
 
 def get_gemini_api_key():
+
     try:
         key = st.secrets.get("GEMINI_API_KEY", "")
     except Exception:
@@ -243,6 +295,7 @@ def get_gemini_api_key():
 
 
 def evaluate_written_answers(mode, role_name, questions, answers):
+
     api_key = get_gemini_api_key()
 
     if not api_key:
@@ -297,6 +350,7 @@ Candidate responses:
 """
 
     client = genai.Client(api_key=api_key)
+
     response = client.models.generate_content(
         model="gemini-3.8-flash",
         contents=prompt,
@@ -327,10 +381,11 @@ Candidate responses:
 
 
 # ==================================================
-# 5. ASSESSMENT / PROGRESS HELPERS
+# 7. ASSESSMENT / PROGRESS HELPERS
 # ==================================================
 
 def save_attempt(mode, role_name, score, weak_skills):
+
     attempt = {
         "date": datetime.now().strftime("%d-%m-%Y %H:%M"),
         "mode": mode,
@@ -340,11 +395,17 @@ def save_attempt(mode, role_name, score, weak_skills):
     }
 
     profile = st.session_state.get("student_profile") or {}
-    existing = set(profile.get("assessment_weak_skills", []) or [])
+
+    existing = set(
+        profile.get("assessment_weak_skills", []) or []
+    )
+
     existing.update(weak_skills or [])
+
     profile["assessment_weak_skills"] = sorted(existing)
 
     st.session_state["student_profile"] = profile
+
     save_profile(profile)
 
     if profile.get("student_id"):
@@ -352,34 +413,50 @@ def save_attempt(mode, role_name, score, weak_skills):
 
 
 def display_written_result(result):
+
     st.subheader("Assessment Feedback")
 
     col1, col2 = st.columns(2)
-    col1.metric("Average Score", f"{result['average_score']}/10")
-    col2.metric("Questions Evaluated", len(result["evaluations"]))
+
+    col1.metric(
+        "Average Score",
+        f"{result['average_score']}/10",
+    )
+
+    col2.metric(
+        "Questions Evaluated",
+        len(result["evaluations"]),
+    )
 
     st.progress(min(result["average_score"] / 10, 1.0))
 
     st.write("### Overall Feedback")
     st.write(result.get("overall_feedback", ""))
 
-    for index, evaluation in enumerate(result["evaluations"], start=1):
+    for index, evaluation in enumerate(
+        result["evaluations"], start=1
+    ):
+
         with st.expander(
             f"Answer {index} — {evaluation['score']}/10",
             expanded=True,
         ):
+
             st.write("**Feedback**")
             st.write(evaluation.get("feedback", ""))
 
             st.write("**Strengths**")
+
             for item in evaluation.get("strengths", []):
                 st.write(f"- {item}")
 
             st.write("**Areas to improve**")
+
             for item in evaluation.get("improvements", []):
                 st.write(f"- {item}")
 
     st.write("### Weak Areas")
+
     weak_areas = result.get("weak_areas", [])
 
     if weak_areas:
@@ -389,6 +466,7 @@ def display_written_result(result):
         st.success("No major weak areas were identified.")
 
     st.write("### Recommended Next Steps")
+
     for item in result.get("recommendations", []):
         st.write(f"- {item}")
 
@@ -398,24 +476,34 @@ def get_role_skills(role_name):
 
 
 def get_cached_initial_written_questions(role_name, skills, mode):
+
     cache_key = f"initial_questions_{mode}_{role_name}"
 
     if cache_key not in st.session_state:
         st.session_state[cache_key] = get_initial_written_questions(
-            role_name, skills, mode, attempt=1
+            role_name,
+            skills,
+            mode,
+            attempt=1,
         )
 
     return st.session_state[cache_key]
 
 
 def get_attempt_history(profile):
+
     student_id = profile.get("student_id")
+
     if not student_id:
         return []
+
     return get_assessments(student_id) or []
 
 
-def assessment_questions_for(role_name, skills, level, attempt, mode, count):
+def assessment_questions_for(
+    role_name, skills, level, attempt, mode, count
+):
+
     return get_assessment_questions(
         role=role_name,
         skills=skills,
@@ -426,9 +514,17 @@ def assessment_questions_for(role_name, skills, level, attempt, mode, count):
     )
 
 
-def render_mcq_assessment(role_name, skills, level, attempt, mode_label):
+def render_mcq_assessment(
+    role_name, skills, level, attempt, mode_label
+):
+
     questions = assessment_questions_for(
-        role_name, skills, level, attempt, "mcq", 10
+        role_name,
+        skills,
+        level,
+        attempt,
+        "mcq",
+        10,
     )
 
     st.caption(
@@ -440,16 +536,22 @@ def render_mcq_assessment(role_name, skills, level, attempt, mode_label):
     result_key = f"result_{mode_label}_{role_name}_{level}_{attempt}"
 
     with st.form(form_key):
+
         selected_answers = []
 
         for number, question in enumerate(questions, start=1):
-            st.markdown(f"**Q{number}. {question['question']}**")
+
+            st.markdown(
+                f"**Q{number}. {question['question']}**"
+            )
+
             st.caption(
                 f"Skill: {question.get('skill', 'General')} | "
                 f"Difficulty: {question.get('difficulty', level + 1)}"
             )
 
             options = question.get("options", [])
+
             answer = st.radio(
                 "Choose your answer",
                 options,
@@ -459,6 +561,7 @@ def render_mcq_assessment(role_name, skills, level, attempt, mode_label):
                     f"{level}_{attempt}_{number}"
                 ),
             )
+
             selected_answers.append(answer)
             st.divider()
 
@@ -469,17 +572,26 @@ def render_mcq_assessment(role_name, skills, level, attempt, mode_label):
         )
 
     if submitted:
+
         if any(answer is None for answer in selected_answers):
             st.warning("Please answer all questions before submitting.")
+
         else:
+
             correct = 0
             skill_results = {}
 
-            for question, selected in zip(questions, selected_answers):
+            for question, selected in zip(
+                questions, selected_answers
+            ):
+
                 skill = question.get("skill", "General")
+
                 skill_results.setdefault(
-                    skill, {"correct": 0, "total": 0}
+                    skill,
+                    {"correct": 0, "total": 0},
                 )
+
                 skill_results[skill]["total"] += 1
 
                 if selected == question.get("answer"):
@@ -505,56 +617,111 @@ def render_mcq_assessment(role_name, skills, level, attempt, mode_label):
                 "answers": selected_answers,
             }
 
-            save_attempt(mode_label, role_name, score, weak_skills)
+            save_attempt(
+                mode_label,
+                role_name,
+                score,
+                weak_skills,
+            )
+
             st.session_state[result_key] = result
             st.rerun()
 
     if result_key in st.session_state:
+
         result = st.session_state[result_key]
+
         st.divider()
         st.subheader("MCQ Result")
 
         c1, c2, c3 = st.columns(3)
+
         c1.metric("Score", f"{result['score']}%")
-        c2.metric("Correct", f"{result['correct']}/{result['total']}")
-        c3.metric("Incorrect", result["total"] - result["correct"])
+        c2.metric(
+            "Correct",
+            f"{result['correct']}/{result['total']}",
+        )
+        c3.metric(
+            "Incorrect",
+            result["total"] - result["correct"],
+        )
+
         st.progress(result["score"] / 100)
 
         st.write("### Skill-wise Performance")
+
         for skill, data in result["skill_results"].items():
-            percent = round(data["correct"] / data["total"] * 100)
+
+            percent = round(
+                data["correct"] / data["total"] * 100
+            )
+
             st.write(
                 f"**{skill}:** {data['correct']}/{data['total']} "
                 f"({percent}%)"
             )
 
         if result["weak_skills"]:
+
             st.write("### Skills to Improve")
+
             for skill in result["weak_skills"]:
                 st.warning(skill)
 
         st.write("### Answer Review")
+
         for number, (question, selected) in enumerate(
-            zip(result["questions"], result["answers"]), start=1
+            zip(result["questions"], result["answers"]),
+            start=1,
         ):
-            st.markdown(f"**Q{number}. {question['question']}**")
+
+            st.markdown(
+                f"**Q{number}. {question['question']}**"
+            )
+
             st.write(f"Your answer: {selected}")
-            st.write(f"Correct answer: {question.get('answer', '')}")
+
+            st.write(
+                f"Correct answer: {question.get('answer', '')}"
+            )
+
             st.caption(question.get("explanation", ""))
+
             if selected == question.get("answer"):
                 st.success("Correct")
             else:
                 st.error("Incorrect")
+
+
 def render_written_assessment(
-    role_name, skills, level, attempt, mode, mode_label
+    role_name,
+    skills,
+    level,
+    attempt,
+    mode,
+    mode_label,
 ):
+
     questions_data = assessment_questions_for(
-        role_name, skills, level, attempt, mode, 5
+        role_name,
+        skills,
+        level,
+        attempt,
+        mode,
+        5,
     )
 
-    questions = [item["question"] for item in questions_data]
-    form_key = f"written_{mode_label}_{role_name}_{level}_{attempt}"
-    result_key = f"written_result_{mode_label}_{role_name}_{level}_{attempt}"
+    questions = [
+        item["question"] for item in questions_data
+    ]
+
+    form_key = (
+        f"written_{mode_label}_{role_name}_{level}_{attempt}"
+    )
+
+    result_key = (
+        f"written_result_{mode_label}_{role_name}_{level}_{attempt}"
+    )
 
     st.caption(
         f"5 questions | {LEVEL_NAMES.get(level, f'Level {level}')} | "
@@ -562,11 +729,22 @@ def render_written_assessment(
     )
 
     with st.form(form_key):
+
         answers = []
 
-        for number, item in enumerate(questions_data, start=1):
-            st.markdown(f"**Q{number}. {item['question']}**")
-            st.caption(f"Skill: {item.get('skill', 'Role Knowledge')}")
+        for number, item in enumerate(
+            questions_data,
+            start=1,
+        ):
+
+            st.markdown(
+                f"**Q{number}. {item['question']}**"
+            )
+
+            st.caption(
+                f"Skill: {item.get('skill', 'Role Knowledge')}"
+            )
+
             answer = st.text_area(
                 "Your answer",
                 height=160,
@@ -575,6 +753,7 @@ def render_written_assessment(
                     f"{level}_{attempt}_{number}"
                 ),
             )
+
             answers.append(answer)
             st.divider()
 
@@ -585,11 +764,16 @@ def render_written_assessment(
         )
 
     if submitted:
+
         if any(not answer.strip() for answer in answers):
             st.warning("Please answer all five questions.")
+
         else:
+
             with st.spinner("Gemini is evaluating your responses..."):
+
                 try:
+
                     result = evaluate_written_answers(
                         mode_label,
                         role_name,
@@ -599,7 +783,14 @@ def render_written_assessment(
 
                     weak = result.get("weak_areas", [])
                     score = round(result["average_score"] * 10)
-                    save_attempt(mode_label, role_name, score, weak)
+
+                    save_attempt(
+                        mode_label,
+                        role_name,
+                        score,
+                        weak,
+                    )
+
                     st.session_state[result_key] = result
                     st.rerun()
 
@@ -607,11 +798,13 @@ def render_written_assessment(
                     st.error(f"Evaluation failed: {error}")
 
     if result_key in st.session_state:
-        display_written_result(st.session_state[result_key])
+        display_written_result(
+            st.session_state[result_key]
+        )
 
 
 # ==================================================
-# 6. SESSION STATE
+# 8. SESSION STATE
 # ==================================================
 
 if "student_profile" not in st.session_state:
@@ -622,7 +815,7 @@ if "practice_attempts" not in st.session_state:
 
 
 # ==================================================
-# 7. PROFILE ONBOARDING
+# 9. PROFILE ONBOARDING
 # ==================================================
 
 st.header("👤 Student Profile")
@@ -631,13 +824,22 @@ with st.expander(
     "Create or update your profile",
     expanded=st.session_state["student_profile"] is None,
 ):
-    previous_profile = st.session_state.get("student_profile") or {}
+
+    previous_profile = (
+        st.session_state.get("student_profile") or {}
+    )
 
     domain_options = ["Not sure yet"] + ALL_DOMAINS
-    previous_domain = previous_profile.get("target_domain", "Not sure yet")
+
+    previous_domain = previous_profile.get(
+        "target_domain",
+        "Not sure yet",
+    )
+
     domain_index = (
         domain_options.index(previous_domain)
-        if previous_domain in domain_options else 0
+        if previous_domain in domain_options
+        else 0
     )
 
     target_domain = st.selectbox(
@@ -652,28 +854,49 @@ with st.expander(
         if target_domain != "Not sure yet"
         else ALL_ROLES
     )
+
     role_options = ["Not sure yet"] + available_roles
-    previous_role = previous_profile.get("target_role", "Not sure yet")
+
+    previous_role = previous_profile.get(
+        "target_role",
+        "Not sure yet",
+    )
+
     role_index = (
         role_options.index(previous_role)
-        if previous_role in role_options else 0
+        if previous_role in role_options
+        else 0
     )
 
     with st.form("profile_form"):
+
         name = st.text_input(
-            "Your Name", value=previous_profile.get("name", "")
+            "Your Name",
+            value=previous_profile.get("name", ""),
         )
 
         degree_options = [
-            "B.Tech", "B.E.", "B.Sc.", "BCA", "MCA", "M.Tech", "Other"
+            "B.Tech",
+            "B.E.",
+            "B.Sc.",
+            "BCA",
+            "MCA",
+            "M.Tech",
+            "Other",
         ]
-        previous_degree = previous_profile.get("degree", "B.Tech")
+
+        previous_degree = previous_profile.get(
+            "degree",
+            "B.Tech",
+        )
+
         degree = st.selectbox(
             "Degree",
             degree_options,
             index=(
                 degree_options.index(previous_degree)
-                if previous_degree in degree_options else 0
+                if previous_degree in degree_options
+                else 0
             ),
         )
 
@@ -683,15 +906,25 @@ with st.expander(
         )
 
         year_options = [
-            "1st Year", "2nd Year", "3rd Year", "4th Year", "Graduate"
+            "1st Year",
+            "2nd Year",
+            "3rd Year",
+            "4th Year",
+            "Graduate",
         ]
-        previous_year = previous_profile.get("year", "1st Year")
+
+        previous_year = previous_profile.get(
+            "year",
+            "1st Year",
+        )
+
         year = st.selectbox(
             "Current Year",
             year_options,
             index=(
                 year_options.index(previous_year)
-                if previous_year in year_options else 0
+                if previous_year in year_options
+                else 0
             ),
         )
 
@@ -699,7 +932,8 @@ with st.expander(
             "Career Interests",
             ALL_DOMAINS,
             default=[
-                item for item in previous_profile.get("interests", [])
+                item
+                for item in previous_profile.get("interests", [])
                 if item in ALL_DOMAINS
             ],
         )
@@ -711,18 +945,29 @@ with st.expander(
         )
 
         st.write("### Current Skills")
-        previous_skills = previous_profile.get("current_skills", {}) or {}
+
+        previous_skills = (
+            previous_profile.get("current_skills", {}) or {}
+        )
+
         selected_skills = st.multiselect(
             "Select skills you currently know",
             ALL_SKILLS,
             default=[
-                skill for skill in previous_skills if skill in ALL_SKILLS
+                skill
+                for skill in previous_skills
+                if skill in ALL_SKILLS
             ],
         )
 
         skill_levels = {}
+
         for skill in selected_skills:
-            previous_level = int(previous_skills.get(skill, 2))
+
+            previous_level = int(
+                previous_skills.get(skill, 2)
+            )
+
             skill_levels[skill] = st.slider(
                 f"{skill} proficiency",
                 1,
@@ -740,10 +985,12 @@ with st.expander(
             "Experience / Internships",
             value=previous_profile.get("experience", ""),
         )
+
         projects = st.text_area(
             "Projects completed",
             value=previous_profile.get("projects", ""),
         )
+
         certifications = st.text_area(
             "Certifications",
             value=previous_profile.get("certifications", ""),
@@ -752,6 +999,7 @@ with st.expander(
         previous_hours = int(
             previous_profile.get("learning_hours_per_week", 10)
         )
+
         learning_hours = st.slider(
             "Available learning hours per week",
             1,
@@ -759,14 +1007,21 @@ with st.expander(
             min(40, max(1, previous_hours)),
         )
 
-        timeline_options = [4, 8, 12, 16, 24, 36, 52]
+        timeline_options = [
+            4, 8, 12, 16, 24, 36, 52
+        ]
+
         previous_timeline = previous_profile.get(
-            "target_timeline_weeks", 12
+            "target_timeline_weeks",
+            12,
         )
+
         timeline_index = (
             timeline_options.index(previous_timeline)
-            if previous_timeline in timeline_options else 2
+            if previous_timeline in timeline_options
+            else 2
         )
+
         timeline = st.selectbox(
             "Target learning timeline",
             timeline_options,
@@ -782,12 +1037,15 @@ with st.expander(
             "Quizzes",
             "Online courses",
         ]
+
         preferences = st.multiselect(
             "Preferred learning methods",
             preference_options,
             default=[
-                item for item in previous_profile.get(
-                    "learning_preferences", []
+                item
+                for item in previous_profile.get(
+                    "learning_preferences",
+                    [],
                 )
                 if item in preference_options
             ],
@@ -805,14 +1063,21 @@ with st.expander(
         )
 
     if profile_submitted:
+
         if not name.strip():
             st.error("Please enter your name.")
+
         elif not branch.strip():
             st.error("Please enter your branch.")
+
         elif not interests:
             st.error("Please select at least one career interest.")
+
         else:
-            old_profile = st.session_state.get("student_profile") or {}
+
+            old_profile = (
+                st.session_state.get("student_profile") or {}
+            )
 
             profile_data = {
                 "student_id": old_profile.get("student_id"),
@@ -832,30 +1097,40 @@ with st.expander(
                 "learning_preferences": preferences,
                 "constraints": constraints,
                 "assessment_weak_skills": old_profile.get(
-                    "assessment_weak_skills", []
+                    "assessment_weak_skills",
+                    [],
                 ),
             }
 
             save_profile(profile_data)
+
             st.session_state["student_profile"] = profile_data
+
             st.success("Profile saved successfully!")
             st.rerun()
 
 
 # ==================================================
-# 8. MAIN APPLICATION — ORIGINAL FIVE SECTIONS
+# 10. MAIN APPLICATION — FIVE SECTIONS
 # ==================================================
 
 profile = st.session_state.get("student_profile")
 
 if profile:
+
     role = get_recommended_role(profile)
+
     if not role:
-        st.warning("Select a target role or career interest in your profile.")
+        st.warning(
+            "Select a target role or career interest in your profile."
+        )
         st.stop()
 
     st.divider()
-    st.header(f"Welcome, {profile.get('name', 'there')}! 👋")
+
+    st.header(
+        f"Welcome, {profile.get('name', 'there')}! 👋"
+    )
 
     tabs = st.tabs([
         "🏠 Dashboard",
@@ -865,130 +1140,213 @@ if profile:
         "📈 Progress Tracking",
     ])
 
-    # --------------------------------------------------
-    # 8.1 DASHBOARD
-    # --------------------------------------------------
+    # ==================================================
+    # 10.1 DASHBOARD
+    # ==================================================
 
     with tabs[0]:
+
         st.subheader("Your Career Dashboard")
 
         c1, c2, c3 = st.columns(3)
+
         c1.metric("Target Role", role)
+
         c2.metric(
             "Learning Hours / Week",
             f"{profile.get('learning_hours_per_week', 10)} hrs",
         )
+
         c3.metric(
             "Learning Timeline",
             f"{profile.get('target_timeline_weeks', 12)} weeks",
         )
 
         st.write("### Your Profile")
+
         st.write(f"**Degree:** {profile.get('degree', '')}")
         st.write(f"**Branch:** {profile.get('branch', '')}")
         st.write(f"**Year:** {profile.get('year', '')}")
+
         st.write(
             "**Interests:** "
             + ", ".join(profile.get("interests", []) or [])
         )
 
         reported = profile.get("current_skills", {}) or {}
+
         st.write(
             "**Reported Skills:** "
-            + (", ".join(reported.keys()) if reported else "None")
+            + (
+                ", ".join(reported.keys())
+                if reported
+                else "None"
+            )
         )
 
         st.divider()
+
         st.subheader("Recommended Career Paths")
 
         for item in recommend_careers(profile)[:3]:
+
             st.write(
                 f"**{item['role']} — {item['score']}% profile match**"
             )
-            st.progress(min(item["score"] / 100, 1.0))
+
+            st.progress(
+                min(item["score"] / 100, 1.0)
+            )
+
             st.caption(
                 f"Domain: {item['domain']} | "
                 f"Reported skills: {item['matched']} of {item['total']}"
             )
 
         history = get_attempt_history(profile)
+
         st.divider()
         st.subheader("Assessment Snapshot")
 
         if history:
-            latest = history[-1]
-            a, b, c = st.columns(3)
-            a.metric("Assessments Completed", len(history))
-            b.metric("Latest Score", f"{latest.get('score', 0)}%")
-            c.metric("Latest Assessment", latest.get("mode", ""))
-        else:
-            st.info("Complete your initial assessments to see your progress.")
 
-    # --------------------------------------------------
-    # 8.2 SKILL ANALYSIS
-    # --------------------------------------------------
+            latest = history[-1]
+
+            a, b, c = st.columns(3)
+
+            a.metric(
+                "Assessments Completed",
+                len(history),
+            )
+
+            b.metric(
+                "Latest Score",
+                f"{latest.get('score', 0)}%",
+            )
+
+            c.metric(
+                "Latest Assessment",
+                latest.get("mode", ""),
+            )
+
+        else:
+
+            st.info(
+                "Complete your initial assessments to see your progress."
+            )
+
+
+    # ==================================================
+    # 10.2 SKILL GAP ANALYSIS
+    # ==================================================
 
     with tabs[1]:
+
         st.subheader("Your Skill Gap Analysis")
         st.caption(f"Target role: {role}")
 
         gaps = calculate_skill_gaps(profile)
 
         if not gaps:
-            st.info("No skill requirements are available for this role.")
+            st.info(
+                "No skill requirements are available for this role."
+            )
 
         for item in gaps:
+
             st.write(f"**{item['skill']}**")
+
             c1, c2, c3 = st.columns(3)
 
             c1.metric(
                 "Your Level",
-                item["current"] if item["current"] is not None
-                else "Not reported",
+                (
+                    item["current"]
+                    if item["current"] is not None
+                    else "Not reported"
+                ),
             )
-            c2.metric("Required Level", item["required"])
-            c3.write(f"**Status:** {item['status']}")
+
+            c2.metric(
+                "Required Level",
+                item["required"],
+            )
+
+            c3.write(
+                f"**Status:** {item['status']}"
+            )
 
             if item["current"] is not None:
+
                 st.progress(
-                    min(item["current"] / item["required"], 1.0)
+                    min(
+                        item["current"] / item["required"],
+                        1.0,
+                    )
                 )
 
             if item["status"] == "Needs practice":
-                st.warning(
-                    "Assessment results indicate this skill needs practice."
-                )
+
+                st.warning(item["assessment_note"])
+
+            elif item["status"] == "Assessment mismatch":
+
+                st.warning(item["assessment_note"])
+
             elif item["status"] == "Skill gap":
+
                 st.info(
                     f"Improve by approximately {item['gap']} level(s)."
                 )
+
             elif item["status"] == "Requirement met":
-                st.success("Initial skill requirement met.")
+
+                st.success(
+                    "Your reported proficiency meets the initial requirement."
+                )
+
             else:
-                st.caption("Current proficiency has not been reported.")
+
+                st.caption(
+                    "Current proficiency has not been reported."
+                )
 
             st.divider()
 
-    # --------------------------------------------------
-    # 8.3 PERSONALISED ROADMAP
-    # --------------------------------------------------
+
+    # ==================================================
+    # 10.3 PERSONALISED ROADMAP
+    # ==================================================
 
     with tabs[2]:
+
         st.subheader("Your Personalised Learning Roadmap")
+
         roadmap, roadmap_role = generate_learning_roadmap(profile)
 
         if roadmap:
-            st.success(f"Learning path: {roadmap_role}")
+
+            st.success(
+                f"Learning path: {roadmap_role}"
+            )
 
             c1, c2, c3 = st.columns(3)
-            c1.metric("Duration", f"{len(roadmap)} weeks")
+
+            c1.metric(
+                "Duration",
+                f"{len(roadmap)} weeks",
+            )
+
             c2.metric(
                 "Hours / Week",
                 f"{profile.get('learning_hours_per_week', 10)} hrs",
             )
+
             c3.metric(
                 "Total Hours",
-                f"{len(roadmap) * profile.get('learning_hours_per_week', 10)} hrs",
+                (
+                    f"{len(roadmap) * profile.get('learning_hours_per_week', 10)} hrs"
+                ),
             )
 
             st.caption(
@@ -997,27 +1355,46 @@ if profile:
             )
 
             for item in roadmap:
+
                 with st.expander(
                     f"Week {item['week']} — {item['skill']}"
                 ):
-                    st.write(f"**Time:** {item['hours']} hours")
-                    st.write(f"**Activity:** {item['activity']}")
+
+                    st.write(
+                        f"**Time:** {item['hours']} hours"
+                    )
+
+                    st.write(
+                        f"**Activity:** {item['activity']}"
+                    )
+
                     if item["project"]:
-                        st.success(f"**Final Project:** {item['project']}")
+                        st.success(
+                            f"**Final Project:** {item['project']}"
+                        )
+
         else:
-            st.warning("A roadmap could not be generated.")
-    # --------------------------------------------------
-    # 8.4 PRACTICE ARENA — INITIAL + LEVEL ASSESSMENTS
-    # --------------------------------------------------
+
+            st.warning(
+                "A roadmap could not be generated."
+            )
+
+
+    # ==================================================
+    # 10.4 PRACTICE ARENA
+    # ==================================================
 
     with tabs[3]:
+
         st.subheader("🎯 Practice Arena")
+
         st.write(
             "Complete your initial assessments, receive AI feedback, "
             "and unlock progressively harder role-specific assessments."
         )
 
         history = get_attempt_history(profile)
+
         current_level = get_level(history, "MCQ", role)
         role_skills = get_role_skills(role)
 
@@ -1029,7 +1406,13 @@ if profile:
         )
 
         st.subheader("Initial Assessment Progress")
-        initial_modes = ["MCQ", "Short Answer", "Mock Interview"]
+
+        initial_modes = [
+            "MCQ",
+            "Short Answer",
+            "Mock Interview",
+        ]
+
         completed_modes = {
             item.get("mode")
             for item in history
@@ -1037,6 +1420,7 @@ if profile:
         }
 
         for mode_name in initial_modes:
+
             if mode_name in completed_modes:
                 st.success(f"Completed: {mode_name}")
             else:
@@ -1054,10 +1438,14 @@ if profile:
             "Level Assessments",
         ])
 
+        # ----------------------------------------------
         # INITIAL MCQ
+        # ----------------------------------------------
 
         with practice_tabs[0]:
+
             st.write(f"**Assessment Role:** {role}")
+
             initial_attempt = 1
 
             render_mcq_assessment(
@@ -1068,23 +1456,43 @@ if profile:
                 "MCQ",
             )
 
+        # ----------------------------------------------
         # INITIAL SHORT ANSWERS
+        # ----------------------------------------------
 
         with practice_tabs[1]:
+
             st.write(f"**Assessment Role:** {role}")
 
             questions_data = get_cached_initial_written_questions(
-                role, role_skills, "short"
+                role,
+                role_skills,
+                "short",
             )
-            questions = [item["question"] for item in questions_data]
+
+            questions = [
+                item["question"]
+                for item in questions_data
+            ]
+
             result_key = f"initial_short_result_{role}"
 
             with st.form(f"initial_short_form_{role}"):
+
                 answers = []
 
-                for number, item in enumerate(questions_data, start=1):
-                    st.markdown(f"**Q{number}. {item['question']}**")
-                    st.caption(f"Skill: {item.get('skill', 'General')}")
+                for number, item in enumerate(
+                    questions_data,
+                    start=1,
+                ):
+
+                    st.markdown(
+                        f"**Q{number}. {item['question']}**"
+                    )
+
+                    st.caption(
+                        f"Skill: {item.get('skill', 'General')}"
+                    )
 
                     answers.append(
                         st.text_area(
@@ -1093,6 +1501,7 @@ if profile:
                             key=f"initial_short_{role}_{number}",
                         )
                     )
+
                     st.divider()
 
                 submitted = st.form_submit_button(
@@ -1102,11 +1511,21 @@ if profile:
                 )
 
             if submitted:
+
                 if any(not answer.strip() for answer in answers):
-                    st.warning("Please answer all five questions.")
+
+                    st.warning(
+                        "Please answer all five questions."
+                    )
+
                 else:
-                    with st.spinner("Gemini is evaluating your answers..."):
+
+                    with st.spinner(
+                        "Gemini is evaluating your answers..."
+                    ):
+
                         try:
+
                             result = evaluate_written_answers(
                                 "Initial Short Answer",
                                 role,
@@ -1125,33 +1544,51 @@ if profile:
                             st.rerun()
 
                         except Exception as error:
-                            st.error(f"Evaluation failed: {error}")
+
+                            st.error(
+                                f"Evaluation failed: {error}"
+                            )
 
             if result_key in st.session_state:
-                display_written_result(st.session_state[result_key])
 
+                display_written_result(
+                    st.session_state[result_key]
+                )
+
+        # ----------------------------------------------
         # INITIAL MOCK INTERVIEW
+        # ----------------------------------------------
 
         with practice_tabs[2]:
+
             st.write(f"**Interview Role:** {role}")
 
             interview_data = get_cached_initial_written_questions(
-                role, role_skills, "interview"
+                role,
+                role_skills,
+                "interview",
             )
 
             interview_questions = [
-                item["question"] for item in interview_data
+                item["question"]
+                for item in interview_data
             ]
 
             result_key = f"initial_interview_result_{role}"
 
             with st.form(f"initial_interview_form_{role}"):
+
                 answers = []
 
-                for number, item in enumerate(interview_data, start=1):
+                for number, item in enumerate(
+                    interview_data,
+                    start=1,
+                ):
+
                     st.markdown(
                         f"**Question {number}: {item['question']}**"
                     )
+
                     st.caption(
                         f"Skill: {item.get('skill', 'Role Knowledge')}"
                     )
@@ -1163,6 +1600,7 @@ if profile:
                             key=f"initial_interview_{role}_{number}",
                         )
                     )
+
                     st.divider()
 
                 submitted = st.form_submit_button(
@@ -1172,13 +1610,21 @@ if profile:
                 )
 
             if submitted:
+
                 if any(not answer.strip() for answer in answers):
-                    st.warning("Please answer all five questions.")
+
+                    st.warning(
+                        "Please answer all five questions."
+                    )
+
                 else:
+
                     with st.spinner(
                         "Your interviewer is reviewing your answers..."
                     ):
+
                         try:
+
                             result = evaluate_written_answers(
                                 "Initial Mock Interview",
                                 role,
@@ -1197,25 +1643,36 @@ if profile:
                             st.rerun()
 
                         except Exception as error:
+
                             st.error(
                                 f"Interview evaluation failed: {error}"
                             )
 
             if result_key in st.session_state:
-                display_written_result(st.session_state[result_key])
 
+                display_written_result(
+                    st.session_state[result_key]
+                )
+
+        # ----------------------------------------------
         # PROGRESSIVE LEVEL ASSESSMENTS
+        # ----------------------------------------------
 
         with practice_tabs[3]:
-            st.subheader("Progressive Role-Based Assessments")
+
+            st.subheader(
+                "Progressive Role-Based Assessments"
+            )
 
             if current_level == 0:
+
                 st.warning(
                     "Complete all three initial assessments first "
                     "to unlock Level 1."
                 )
 
             else:
+
                 st.success(
                     f"Unlocked: "
                     f"{LEVEL_NAMES.get(current_level, 'Level 3')}"
@@ -1225,13 +1682,16 @@ if profile:
                     "Choose unlocked assessment level",
                     list(range(1, current_level + 1)),
                     format_func=lambda value: LEVEL_NAMES.get(
-                        value, f"Level {value}"
+                        value,
+                        f"Level {value}",
                     ),
                     key=f"level_choice_{role}",
                 )
 
                 level_attempt = get_level_attempt(
-                    history, role, level_choice
+                    history,
+                    role,
+                    level_choice,
                 )
 
                 st.caption(
@@ -1246,6 +1706,7 @@ if profile:
                 ])
 
                 with level_tabs[0]:
+
                     render_mcq_assessment(
                         role,
                         role_skills,
@@ -1255,6 +1716,7 @@ if profile:
                     )
 
                 with level_tabs[1]:
+
                     render_written_assessment(
                         role,
                         role_skills,
@@ -1265,6 +1727,7 @@ if profile:
                     )
 
                 with level_tabs[2]:
+
                     render_written_assessment(
                         role,
                         role_skills,
@@ -1275,50 +1738,71 @@ if profile:
                     )
 
                 st.caption(
-                    "Level questions are generated from the role's required "
-                    "skills. The assessment engine uses its question bank, "
-                    "Gemini generation when available, and local fallback "
-                    "questions if generation is unavailable."
+                    "Level questions are generated from the role's "
+                    "required skills. The assessment engine uses its "
+                    "question bank, Gemini generation when available, "
+                    "and local fallback questions if generation is unavailable."
                 )
 
-    # --------------------------------------------------
-    # 8.5 PROGRESS TRACKING
-    # --------------------------------------------------
+
+    # ==================================================
+    # 10.5 PROGRESS TRACKING
+    # ==================================================
 
     with tabs[4]:
+
         st.subheader("Your Learning Progress")
 
         attempts = get_attempt_history(profile)
 
         if not attempts:
+
             st.info(
                 "Complete an assessment to start tracking your progress."
             )
 
         else:
+
             role_attempts = [
-                item for item in attempts
+                item
+                for item in attempts
                 if item.get("role") == role
             ]
 
             visible_attempts = role_attempts or attempts
 
             average = round(
-                sum(item.get("score", 0) for item in visible_attempts)
-                / len(visible_attempts),
+                sum(
+                    item.get("score", 0)
+                    for item in visible_attempts
+                ) / len(visible_attempts),
                 1,
             )
 
             best = max(
-                item.get("score", 0) for item in visible_attempts
+                item.get("score", 0)
+                for item in visible_attempts
             )
 
             c1, c2, c3 = st.columns(3)
-            c1.metric("Total Attempts", len(visible_attempts))
-            c2.metric("Average Score", f"{average}%")
-            c3.metric("Best Score", f"{best}%")
+
+            c1.metric(
+                "Total Attempts",
+                len(visible_attempts),
+            )
+
+            c2.metric(
+                "Average Score",
+                f"{average}%",
+            )
+
+            c3.metric(
+                "Best Score",
+                f"{best}%",
+            )
 
             st.divider()
+
             st.subheader("Assessment History")
 
             st.dataframe(
@@ -1329,7 +1813,9 @@ if profile:
                         "Role": item.get("role", ""),
                         "Score": f"{item.get('score', 0)}%",
                         "Weak Areas": (
-                            ", ".join(item.get("weak_skills", []) or [])
+                            ", ".join(
+                                item.get("weak_skills", []) or []
+                            )
                             or "None"
                         ),
                     }
@@ -1343,20 +1829,24 @@ if profile:
 
             st.line_chart({
                 "Score (%)": [
-                    item.get("score", 0) for item in visible_attempts
+                    item.get("score", 0)
+                    for item in visible_attempts
                 ]
             })
 
             latest = visible_attempts[-1]
 
             st.write(
-                f"**Latest assessment:** {latest.get('mode', '')}"
+                f"**Latest assessment:** "
+                f"{latest.get('mode', '')}"
             )
 
             st.write(
                 "**Latest weak areas:** "
                 + (
-                    ", ".join(latest.get("weak_skills", []) or [])
+                    ", ".join(
+                        latest.get("weak_skills", []) or []
+                    )
                     or "None"
                 )
             )
@@ -1366,6 +1856,7 @@ if profile:
             )
 
 else:
+
     st.info(
         "Create your student profile to access your Dashboard, "
         "Skill Analysis, Personalised Roadmap, Practice Arena "
@@ -1374,10 +1865,11 @@ else:
 
 
 # ==================================================
-# 9. FOOTER
+# 11. FOOTER
 # ==================================================
 
 st.divider()
+
 st.caption(
     "PathPilot AI | Discover your path. Bridge your gaps. Build your future."
 )
