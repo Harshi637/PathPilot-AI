@@ -169,5 +169,9 @@ streamlit run app.py
 PathPilot AI aims to make career planning accessible, structured, and personalised by bringing career discovery, skill development, practical assessments, and continuous progress tracking together in one platform.
 
 ---
+## 🎥 Project Demo
 
+Watch the screen recording of PathPilot AI in action:
+
+[▶️ View PathPilot AI Demo on Google Drive](https://drive.google.com/file/d/1YjSU8zmL6-heuyd8dP78LTiZ2qbVZNVx/view?usp=sharing)
 **Developed with ❤️ using Python, Streamlit, and Generative AI.**
