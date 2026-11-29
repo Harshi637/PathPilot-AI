@@ -106,6 +106,89 @@ def calculate_skill_gaps(profile):
     return gaps
 
 
+def recommend_careers(profile):
+    current_skills = profile.get("current_skills", {})
+    interests = profile.get("career_interests", [])
+
+    career_profiles = {
+        "AI/ML Engineer": {
+            "skills": ["Python", "Statistics", "Linear Algebra", "NumPy",
+                       "Pandas", "Machine Learning", "Deep Learning"],
+            "interests": ["AI/ML", "Data Science"]
+        },
+        "Generative AI Engineer": {
+            "skills": ["Python", "Machine Learning", "Deep Learning",
+                       "GenAI", "SQL"],
+            "interests": ["Generative AI", "AI/ML"]
+        },
+        "Data Scientist": {
+            "skills": ["Python", "Statistics", "Linear Algebra",
+                       "NumPy", "Pandas", "SQL", "Machine Learning"],
+            "interests": ["Data Science", "AI/ML"]
+        },
+        "Data Analyst": {
+            "skills": ["Python", "SQL", "Pandas", "Data Visualization"],
+            "interests": ["Data Science"]
+        },
+        "Software Developer": {
+            "skills": ["Python", "C/C++", "Java", "SQL", "Git"],
+            "interests": ["Web Development"]
+        },
+        "Web Developer": {
+            "skills": ["HTML", "CSS", "JavaScript", "Python", "Git"],
+            "interests": ["Web Development", "UI/UX"]
+        },
+        "Cybersecurity Analyst": {
+            "skills": ["Python", "Networking", "Linux", "Cybersecurity"],
+            "interests": ["Cybersecurity"]
+        },
+        "Cloud Engineer": {
+            "skills": ["Python", "Linux", "Networking", "Cloud Computing", "Git"],
+            "interests": ["Cloud/DevOps"]
+        },
+        "UI/UX Designer": {
+            "skills": ["UI/UX", "Figma", "Design", "Prototyping"],
+            "interests": ["UI/UX"]
+        }
+    }
+
+    recommendations = []
+
+    for role, details in career_profiles.items():
+        required_skills = details["skills"]
+
+        skill_score = sum(
+            current_skills.get(skill, 0)
+            for skill in required_skills
+        ) / (len(required_skills) * 5) * 100
+
+        matching_interests = set(interests).intersection(
+            details["interests"]
+        )
+
+        interest_score = (
+            len(matching_interests) / len(details["interests"]) * 100
+        )
+
+        if not current_skills:
+            final_score = interest_score
+        else:
+            final_score = (0.65 * skill_score) + (0.35 * interest_score)
+
+        recommendations.append({
+            "role": role,
+            "score": round(final_score, 1),
+            "skill_score": round(skill_score, 1),
+            "interest_match": list(matching_interests)
+        })
+
+    recommendations.sort(
+        key=lambda x: x["score"],
+        reverse=True
+    )
+
+    return recommendations[:3]
+
 # ==========================================
 # 3. STREAMLIT CONFIGURATION
 # ==========================================
@@ -409,3 +492,23 @@ if submitted:
                         f"Target: {item['target_level']}/5 | "
                         f"Gap: {item['gap']}"
                     )
+        
+        st.divider()
+
+        st.header("🎯 Your Career Recommendations")
+
+        recommendations = recommend_careers(profile)
+
+        for index, item in enumerate(recommendations, start=1):
+            st.subheader(f"{index}. {item['role']}")
+            st.progress(item["score"] / 100)
+
+            st.write(f"**Career Match:** {item['score']}%")
+            st.write(f"**Skill Match:** {item['skill_score']}%")
+
+            if item["interest_match"]:
+                st.write(
+                    "**Matching Interests:** "
+                    + ", ".join(item["interest_match"])
+                )
+
