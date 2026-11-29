@@ -1,57 +1,61 @@
-
 # 🚀 PathPilot AI
 ### Discover your path. Bridge your gaps. Build your future.
 
-PathPilot AI is an AI-powered career development platform that helps students discover suitable career paths, identify skill gaps, and build personalised learning roadmaps.
+PathPilot AI is an AI-powered career development platform designed to help students explore career opportunities, evaluate their current skills, identify skill gaps, and build personalised learning roadmaps.
+
+It combines structured career data, skill assessments, and Google Gemini AI to provide students with a guided approach to career development.
 
 ## 🎥 Project Demo
 
-**Watch the complete working demonstration:**
+**Watch the complete working demonstration of PathPilot AI:**
 
-[▶️ View PathPilot AI Demo on Google Drive](https://drive.google.com/file/d/1z79vn5r_HcgiyBqRRycEtcrLVE-e53Ss/view?usp=sharing)
+[▶️ View PathPilot AI – Working Demo](https://drive.google.com/file/d/1z79vn5r_HcgiyBqRRycEtcrLVE-e53Ss/view?usp=sharing)
 
-## 🌟 Features
+---
+
+## ✨ Key Features
 
 ### 1. Career Discovery
-- Explore careers across 12 different domains.
-- Browse 37+ career roles.
-- Discover required skills for different professions.
-- Get career recommendations based on interests and existing skills.
+- Explore career opportunities across multiple domains.
+- Browse available roles and their required skills.
+- Discover career paths based on individual interests and profiles.
 
 ### 2. Skill Gap Analysis
-- Compare existing skills with career requirements.
-- Identify missing and underdeveloped skills.
-- Analyse proficiency levels.
-- Highlight areas requiring improvement.
+- Compare existing skills with target-role requirements.
+- Identify missing skills and areas that need improvement.
+- Incorporate assessment performance into skill analysis.
+- Highlight discrepancies between self-reported proficiency and assessment results.
 
 ### 3. Personalised Learning Roadmap
-- Generate personalised weekly learning plans.
-- Prioritise weak and missing skills.
-- Set learning hours and target timelines.
-- Track learning objectives.
+- Generate learning recommendations based on identified skill gaps.
+- Prioritise skills that need improvement.
+- Provide a structured direction for career preparation.
 
 ### 4. Practice Arena
-- Multiple-choice assessments.
+- Role-specific assessments based on the selected career path.
+- Multiple-choice questions (MCQs).
 - Short-answer questions.
-- Role-specific mock interviews.
-- AI-powered answer evaluation.
-- Feedback and weak-area identification.
+- Mock interview questions.
+- Progressive assessment levels.
+- Instant evaluation of objective questions.
+- AI-powered feedback for written responses.
 
 ### 5. Progress Tracking
-- Track assessment scores.
-- Review previous attempts.
-- Identify recurring weak areas.
-- Monitor learning progress.
+- Store assessment attempts and scores.
+- Track performance across multiple attempts.
+- Identify weak areas and monitor improvement.
+- Use assessment feedback to support future skill-gap analysis and learning recommendations.
 
 ### 6. Profile Management
-- Manage educational information.
-- Add skills, projects, and certifications.
-- Set career goals and preferences.
-- Customise learning schedules.
+- Create and update student profiles.
+- Maintain career interests, target roles, and skill information.
+- Preserve assessment history while updating profile details.
+
+---
 
 ## 🌐 Career Domains
 
-PathPilot currently supports 12 domains:
+PathPilot AI currently covers 12 career domains:
 
 1. AI & Machine Learning
 2. Data & Analytics
@@ -66,41 +70,45 @@ PathPilot currently supports 12 domains:
 11. Healthcare & Life Sciences
 12. Science & Research
 
-**Career Catalog:** 37 roles and 123 unique skills.
+**Career database:** 37 career roles and 123 unique skills.
+
+---
 
 ## 🛠️ Tech Stack
 
 | Technology | Purpose |
 |---|---|
-| Python | Core programming |
-| Streamlit | User interface |
-| Google Gemini API | AI-powered evaluation |
-| SQLite | Data persistence |
-| JSON | Career database |
-| Pandas & NumPy | Data processing |
-| Git & GitHub | Version control |
+| Python | Core application development |
+| Streamlit | Interactive web application |
+| Google Gemini API | AI-powered written-answer evaluation and feedback |
+| SQLite | Profile and assessment data storage |
+| JSON | Structured career and question data |
+| Git & GitHub | Version control and project hosting |
 
-## 📁 Project Structure
+---
+
+## 📂 Project Structure
 
 ```text
 PathPilot-AI/
 │
-├── ai_engine/
-│   └── career_data.py
-│
-├── data/
-│   └── career_catalog.json
+├── AI_engine/
+│   ├── __init__.py
+│   ├── career_data.py
+│   ├── assessment_engine.py
+│   └── question_bank.py
 │
 ├── database/
+│   ├── __init__.py
 │   └── db.py
 │
-├── pages/
+├── .streamlit/
+│   └── secrets.toml
 │
 ├── app.py
 ├── requirements.txt
 ├── README.md
 └── .gitignore
-```
 
 ## ⚙️ Installation
 
@@ -154,31 +162,34 @@ streamlit run app.py
 
 ## 🔄 How It Works
 
-1. Create a student profile.
-2. Explore recommended career paths.
-3. Analyse current skills against career requirements.
-4. Generate a personalised learning roadmap.
-5. Practise through assessments and mock interviews.
-6. Track performance and improve weak areas.
+1.Create a Profile: Enter educational details, career interests, existing skills, and target career roles.
+2.Explore Careers: Browse career domains and understand the skills required for different roles.
+3.Analyse Skills: Compare current proficiency with target-role requirements.
+4.Build a Roadmap: Receive learning recommendations based on identified improvement areas.
+5.Practise: Attempt MCQs, short-answer questions, and mock interviews.
+6.Get Feedback: Receive objective scores and AI-generated feedback on written responses.
+7.Track Progress: Review previous attempts, monitor scores, and identify areas requiring further practice.
+
+## 💡 What Makes PathPilot AI Different?
+PathPilot AI goes beyond simply recommending careers or displaying skill requirements.
+It connects career exploration, skill-gap analysis, structured learning recommendations, and practical assessments into one continuous process.
+Assessment results help identify areas where students need improvement, making career preparation more measurable and guided.
+To reduce unnecessary API usage, objective questions are evaluated locally, while Gemini is used for written-response evaluation and feedback.
 
 ## 🔮 Future Enhancements
 
-- Semantic career recommendations using embeddings.
-- Expanded role-specific assessments.
-- Advanced adaptive learning.
-- Learning resource recommendations.
-- Enhanced career analytics.
-- Industry-oriented skill benchmarks.
+- Expanded career and skill database.
+- More domain-specific assessment question banks.
+- Improved adaptive assessments based on student performance.
+- More detailed learning resources and course recommendations.
+- Enhanced career analytics and progress visualisation.
+- Resume analysis and career-readiness insights.
 
 ## 🎯 Vision
 
-PathPilot AI aims to make career planning accessible, structured, and personalised by bringing career discovery, skill development, practical assessments, and continuous progress tracking together in one platform.
+Our vision is to make career planning more structured, accessible, and practical for students.
+PathPilot AI aims to help learners understand where they stand, identify where they need to improve, and take meaningful steps towards their career goals.
 
 ---
-## 🎥 Project Demo
-
-Watch the screen recording of PathPilot AI in action:
-
-[▶️ View PathPilot AI Demo on Google Drive](https://drive.google.com/file/d/1YjSU8zmL6-heuyd8dP78LTiZ2qbVZNVx/view?usp=sharing)
 
 **Developed with ❤️ using Python, Streamlit, and Generative AI.**
