@@ -1,3 +1,4 @@
+
 import json
 import os
 from datetime import datetime
@@ -17,6 +18,14 @@ from database.db import (
     get_latest_profile,
 )
 
+from AI_engine.career_data import (
+    get_domains,
+    get_roles,
+    get_role_details,
+    get_all_skills
+)
+
+
 # ==================================================
 # 1. PAGE CONFIGURATION
 # ==================================================
@@ -34,76 +43,22 @@ st.caption("Discover your path. Bridge your gaps. Build your future.")
 
 
 # ==================================================
-# 2. CAREER REQUIREMENTS
+# 2. DYNAMIC CAREER DATABASE
 # ==================================================
 
-CAREER_REQUIREMENTS = {
-    "AI/ML Engineer": {
-        "Python": 4, "Statistics": 4, "Linear Algebra": 3,
-        "NumPy": 4, "Pandas": 4, "Machine Learning": 4
-    },
-    "Generative AI Engineer": {
-        "Python": 4, "Machine Learning": 3, "Generative AI": 4,
-        "Prompt Engineering": 4, "Embeddings": 3, "RAG": 4
-    },
-    "Data Scientist": {
-        "Python": 4, "Statistics": 4, "SQL": 3,
-        "Pandas": 4, "NumPy": 3, "Machine Learning": 4
-    },
-    "Data Analyst": {
-        "SQL": 4, "Python": 3, "Excel": 4,
-        "Statistics": 3, "Pandas": 3, "Data Visualization": 4
-    },
-    "Software Developer": {
-        "Python": 3, "Java": 3, "Data Structures": 4,
-        "Algorithms": 4, "SQL": 3, "Git": 3
-    },
-    "Web Developer": {
-        "HTML/CSS": 4, "JavaScript": 4, "Python": 3,
-        "SQL": 3, "Git": 3
-    },
-    "Cybersecurity Analyst": {
-        "Networking": 4, "Linux": 4, "Cybersecurity": 4,
-        "Python": 3, "SQL": 2
-    },
-    "Cloud Engineer": {
-        "Linux": 4, "Networking": 4, "Cloud Computing": 4,
-        "Python": 3, "Git": 3
-    },
-    "UI/UX Designer": {
-        "UI/UX Design": 4, "Figma": 4,
-        "Design": 4, "Prototyping": 4
+ALL_DOMAINS = get_domains()
+ALL_ROLES = get_roles()
+ALL_SKILLS = get_all_skills()
+
+CAREER_REQUIREMENTS = {}
+
+for career_role in ALL_ROLES:
+    details = get_role_details(career_role)
+
+    CAREER_REQUIREMENTS[career_role] = {
+        skill: 3
+        for skill in details.get("skills", [])
     }
-}
-
-INTEREST_MAPPING = {
-    "Artificial Intelligence / Machine Learning":
-        ["AI/ML Engineer", "Data Scientist"],
-    "Generative AI":
-        ["Generative AI Engineer", "AI/ML Engineer"],
-    "Data Science":
-        ["Data Scientist", "Data Analyst"],
-    "Web Development":
-        ["Web Developer", "Software Developer"],
-    "Cybersecurity":
-        ["Cybersecurity Analyst"],
-    "Cloud Computing / DevOps":
-        ["Cloud Engineer"],
-    "UI/UX Design":
-        ["UI/UX Designer"]
-}
-
-ALL_SKILLS = sorted({
-    skill
-    for requirements in CAREER_REQUIREMENTS.values()
-    for skill in requirements
-} | {
-    "Excel", "Data Visualization", "HTML/CSS", "JavaScript",
-    "Git", "Linux", "Networking", "Cybersecurity",
-    "Cloud Computing", "UI/UX Design", "Figma",
-    "Design", "Prototyping", "Prompt Engineering",
-    "Embeddings", "RAG", "Generative AI"
-})
 
 
 # ==================================================
@@ -112,79 +67,95 @@ ALL_SKILLS = sorted({
 
 QUESTION_BANK = [
     {
-        "id": 1, "skill": "Python",
+        "id": 1,
+        "skill": "Python",
         "question": "Which Python data type is immutable?",
         "options": ["List", "Dictionary", "Tuple", "Set"],
         "answer": "Tuple",
         "explanation": "A tuple cannot be modified after creation."
     },
     {
-        "id": 2, "skill": "Python",
+        "id": 2,
+        "skill": "Python",
         "question": "What is the output of len([10, 20, 30])?",
         "options": ["2", "3", "4", "30"],
         "answer": "3",
         "explanation": "The list contains three elements."
     },
     {
-        "id": 3, "skill": "SQL",
+        "id": 3,
+        "skill": "SQL",
         "question": "Which SQL command retrieves records?",
         "options": ["INSERT", "UPDATE", "SELECT", "DELETE"],
         "answer": "SELECT",
         "explanation": "SELECT retrieves data from a table."
     },
     {
-        "id": 4, "skill": "SQL",
+        "id": 4,
+        "skill": "SQL",
         "question": "Which clause filters grouped records?",
         "options": ["WHERE", "ORDER BY", "HAVING", "LIMIT"],
         "answer": "HAVING",
         "explanation": "HAVING filters groups created by GROUP BY."
     },
     {
-        "id": 5, "skill": "Statistics",
+        "id": 5,
+        "skill": "Statistics",
         "question": "What is the median?",
         "options": [
-            "Most frequent value", "Middle value in ordered data",
-            "Sum of values", "Difference between maximum and minimum"
+            "Most frequent value",
+            "Middle value in ordered data",
+            "Sum of values",
+            "Difference between maximum and minimum"
         ],
         "answer": "Middle value in ordered data",
         "explanation": "The median is the middle value after sorting."
     },
     {
-        "id": 6, "skill": "Statistics",
+        "id": 6,
+        "skill": "Statistics",
         "question": "Which measure is most affected by extreme values?",
         "options": ["Median", "Mode", "Mean", "Quartile"],
         "answer": "Mean",
         "explanation": "Extreme values can pull the mean."
     },
     {
-        "id": 7, "skill": "Pandas",
+        "id": 7,
+        "skill": "Pandas",
         "question": "Which function reads a CSV file in Pandas?",
         "options": [
-            "pd.open_csv()", "pd.read_csv()",
-            "pd.load_csv()", "pd.csv_read()"
+            "pd.open_csv()",
+            "pd.read_csv()",
+            "pd.load_csv()",
+            "pd.csv_read()"
         ],
         "answer": "pd.read_csv()",
         "explanation": "pd.read_csv() loads CSV data into a DataFrame."
     },
     {
-        "id": 8, "skill": "Pandas",
+        "id": 8,
+        "skill": "Pandas",
         "question": "Which attribute returns DataFrame dimensions?",
         "options": [".size", ".shape", ".columns", ".index"],
         "answer": ".shape",
         "explanation": "shape returns the number of rows and columns."
     },
     {
-        "id": 9, "skill": "Machine Learning",
+        "id": 9,
+        "skill": "Machine Learning",
         "question": "Which algorithm is commonly used for classification?",
         "options": [
-            "Linear Regression", "Logistic Regression",
-            "PCA", "Apriori"
+            "Linear Regression",
+            "Logistic Regression",
+            "PCA",
+            "Apriori"
         ],
         "answer": "Logistic Regression",
         "explanation": "Logistic Regression is commonly used for classification."
     },
     {
-        "id": 10, "skill": "Machine Learning",
+        "id": 10,
+        "skill": "Machine Learning",
         "question": "What is overfitting?",
         "options": [
             "Poor performance on training data",
@@ -196,14 +167,16 @@ QUESTION_BANK = [
         "explanation": "An overfitted model performs poorly on unseen data."
     },
     {
-        "id": 11, "skill": "Linear Algebra",
+        "id": 11,
+        "skill": "Linear Algebra",
         "question": "What is the dimension of a matrix with 3 rows and 2 columns?",
         "options": ["2 × 3", "3 × 2", "3 × 3", "2 × 2"],
         "answer": "3 × 2",
         "explanation": "Matrix dimensions are rows × columns."
     },
     {
-        "id": 12, "skill": "Linear Algebra",
+        "id": 12,
+        "skill": "Linear Algebra",
         "question": "When can two matrices be multiplied?",
         "options": [
             "Both must be square",
@@ -215,17 +188,21 @@ QUESTION_BANK = [
         "explanation": "The inner dimensions must match."
     },
     {
-        "id": 13, "skill": "Generative AI",
+        "id": 13,
+        "skill": "Generative AI",
         "question": "What is a main purpose of a Large Language Model?",
         "options": [
-            "Store files", "Understand and generate language",
-            "Manage hardware", "Create database tables"
+            "Store files",
+            "Understand and generate language",
+            "Manage hardware",
+            "Create database tables"
         ],
         "answer": "Understand and generate language",
         "explanation": "LLMs process and generate human language."
     },
     {
-        "id": 14, "skill": "Generative AI",
+        "id": 14,
+        "skill": "Generative AI",
         "question": "What does RAG combine?",
         "options": [
             "Retrieval and generation",
@@ -237,7 +214,8 @@ QUESTION_BANK = [
         "explanation": "RAG retrieves relevant information before generating a response."
     },
     {
-        "id": 15, "skill": "Prompt Engineering",
+        "id": 15,
+        "skill": "Prompt Engineering",
         "question": "Which is generally the most effective prompt?",
         "options": [
             "Do something useful",
@@ -249,7 +227,8 @@ QUESTION_BANK = [
         "explanation": "Specific instructions generally produce more relevant responses."
     },
     {
-        "id": 16, "skill": "Embeddings",
+        "id": 16,
+        "skill": "Embeddings",
         "question": "What do text embeddings represent?",
         "options": [
             "Text as numerical vectors",
@@ -261,45 +240,53 @@ QUESTION_BANK = [
         "explanation": "Embeddings represent text as numerical vectors."
     },
     {
-        "id": 17, "skill": "HTML/CSS",
+        "id": 17,
+        "skill": "HTML/CSS",
         "question": "Which HTML tag creates a hyperlink?",
         "options": ["<p>", "<a>", "<h1>", "<div>"],
         "answer": "<a>",
         "explanation": "The anchor tag creates hyperlinks."
     },
     {
-        "id": 18, "skill": "JavaScript",
+        "id": 18,
+        "skill": "JavaScript",
         "question": "Which keyword declares a block-scoped variable?",
         "options": ["var", "let", "define", "int"],
         "answer": "let",
         "explanation": "let declares a block-scoped variable."
     },
     {
-        "id": 19, "skill": "Git",
+        "id": 19,
+        "skill": "Git",
         "question": "Which command records staged changes locally?",
         "options": ["git push", "git commit", "git clone", "git status"],
         "answer": "git commit",
         "explanation": "git commit records staged changes."
     },
     {
-        "id": 20, "skill": "Linux",
+        "id": 20,
+        "skill": "Linux",
         "question": "Which command lists files in a directory?",
         "options": ["cd", "ls", "pwd", "mkdir"],
         "answer": "ls",
         "explanation": "ls lists files and directories."
     },
     {
-        "id": 21, "skill": "Networking",
+        "id": 21,
+        "skill": "Networking",
         "question": "What does IP stand for?",
         "options": [
-            "Internet Protocol", "Internal Program",
-            "Information Process", "Integrated Platform"
+            "Internet Protocol",
+            "Internal Program",
+            "Information Process",
+            "Integrated Platform"
         ],
         "answer": "Internet Protocol",
         "explanation": "IP stands for Internet Protocol."
     },
     {
-        "id": 22, "skill": "Cybersecurity",
+        "id": 22,
+        "skill": "Cybersecurity",
         "question": "What is phishing?",
         "options": [
             "A compression method",
@@ -311,7 +298,8 @@ QUESTION_BANK = [
         "explanation": "Phishing uses deceptive messages to steal information."
     },
     {
-        "id": 23, "skill": "Cloud Computing",
+        "id": 23,
+        "skill": "Cloud Computing",
         "question": "What does cloud computing provide?",
         "options": [
             "Computing resources over the internet",
@@ -323,7 +311,8 @@ QUESTION_BANK = [
         "explanation": "Cloud computing provides computing services over the internet."
     },
     {
-        "id": 24, "skill": "UI/UX Design",
+        "id": 24,
+        "skill": "UI/UX Design",
         "question": "What is the main focus of UX design?",
         "options": [
             "User experience and usability",
@@ -335,7 +324,8 @@ QUESTION_BANK = [
         "explanation": "UX focuses on making products useful and easy to use."
     },
     {
-        "id": 25, "skill": "Figma",
+        "id": 25,
+        "skill": "Figma",
         "question": "What is Figma primarily used for?",
         "options": [
             "Interface design and prototyping",
@@ -347,28 +337,32 @@ QUESTION_BANK = [
         "explanation": "Figma is used for interface design and prototyping."
     },
     {
-        "id": 26, "skill": "Excel",
+        "id": 26,
+        "skill": "Excel",
         "question": "Which Excel function calculates an average?",
         "options": ["SUM()", "COUNT()", "AVERAGE()", "MAX()"],
         "answer": "AVERAGE()",
         "explanation": "AVERAGE() calculates the arithmetic mean."
     },
     {
-        "id": 27, "skill": "Data Visualization",
+        "id": 27,
+        "skill": "Data Visualization",
         "question": "Which chart is useful for showing trends over time?",
         "options": ["Pie chart", "Line chart", "Doughnut chart", "Table"],
         "answer": "Line chart",
         "explanation": "Line charts show changes over time."
     },
     {
-        "id": 28, "skill": "Data Structures",
+        "id": 28,
+        "skill": "Data Structures",
         "question": "Which data structure follows LIFO?",
         "options": ["Queue", "Stack", "Tree", "Graph"],
         "answer": "Stack",
         "explanation": "A stack follows Last In, First Out."
     },
     {
-        "id": 29, "skill": "Algorithms",
+        "id": 29,
+        "skill": "Algorithms",
         "question": "What is binary search time complexity on sorted data?",
         "options": ["O(n)", "O(log n)", "O(n²)", "O(1)"],
         "answer": "O(log n)",
@@ -469,6 +463,7 @@ INTERVIEW_BANK = {
     ]
 }
 
+
 # ==================================================
 # 6. PROFILE AND CAREER FUNCTIONS
 # ==================================================
@@ -487,28 +482,37 @@ def get_recommended_role(profile):
 def recommend_careers(profile):
     current_skills = profile.get("current_skills", {})
     interests = profile.get("interests", [])
-
-    interest_roles = []
-
-    for interest in interests:
-        interest_roles.extend(INTEREST_MAPPING.get(interest, []))
+    target_domain = profile.get("target_domain", "")
 
     recommendations = []
 
-    for role, required_skills in CAREER_REQUIREMENTS.items():
+    for role in ALL_ROLES:
+        details = get_role_details(role)
+        required_skills = CAREER_REQUIREMENTS[role]
+
+        total = len(required_skills)
+
         matched = sum(
             1 for skill in required_skills
             if skill in current_skills
         )
 
-        skill_score = matched / len(required_skills) * 65
-        interest_score = 35 if role in interest_roles else 0
+        skill_score = (
+            matched / total * 65
+            if total else 0
+        )
+
+        domain_score = 35 if (
+            details["domain"] in interests
+            or details["domain"] == target_domain
+        ) else 0
 
         recommendations.append({
             "role": role,
-            "score": round(skill_score + interest_score, 1),
+            "domain": details["domain"],
+            "score": round(skill_score + domain_score, 1),
             "matched": matched,
-            "total": len(required_skills)
+            "total": total
         })
 
     return sorted(
@@ -538,12 +542,15 @@ def calculate_skill_gaps(profile):
         if skill in weak_skills:
             status = "Needs practice"
             gap = max(1, required - (current or 1))
+
         elif current is None:
             status = "Not reported"
             gap = None
+
         elif current < required:
             status = "Skill gap"
             gap = required - current
+
         else:
             status = "Requirement met"
             gap = 0
@@ -584,48 +591,43 @@ def generate_learning_roadmap(profile):
     })
 
     skills = [
-        item["skill"] for item in gaps
+        item["skill"]
+        for item in gaps
         if item["status"] != "Requirement met"
     ]
 
     if not skills:
         skills = list(CAREER_REQUIREMENTS[role])
 
+    if not skills:
+        return [], role
+
+    details = get_role_details(role)
+    projects = details.get("projects", [])
+
     weeks = profile["target_timeline_weeks"]
     hours = profile["learning_hours_per_week"]
-
-    project_ideas = {
-        "AI/ML Engineer": "Build a machine learning prediction project.",
-        "Generative AI Engineer": "Build a RAG-based question-answering application.",
-        "Data Scientist": "Build an end-to-end data analysis and prediction project.",
-        "Data Analyst": "Create an interactive data analysis dashboard.",
-        "Software Developer": "Build a functional software application.",
-        "Web Developer": "Build and deploy a responsive website.",
-        "Cybersecurity Analyst": "Create a basic security analysis lab project.",
-        "Cloud Engineer": "Deploy a simple application using cloud services.",
-        "UI/UX Designer": "Design a complete application prototype in Figma."
-    }
 
     roadmap = []
 
     for week in range(1, weeks + 1):
         skill = skills[(week - 1) % len(skills)]
-        cycle = (week - 1) // len(skills)
 
         activities = [
             "Learn fundamentals and understand core concepts.",
             "Solve exercises and practise important concepts.",
-            "Build small practical exercises or mini projects.",
+            "Build practical exercises or a mini project.",
             "Revise concepts and test your understanding."
         ]
 
+        cycle = (week - 1) // len(skills)
         activity = activities[min(cycle, 3)]
 
         project = None
 
-        if week == weeks:
+        if week == weeks and projects:
             activity = "Complete your final project and revise key concepts."
-            project = project_ideas[role]
+            project = projects[0]
 
         roadmap.append({
             "week": week,
@@ -754,12 +756,26 @@ Candidate responses:
 # ==================================================
 
 def get_mcq_questions(role):
-    required_skills = CAREER_REQUIREMENTS.get(role, {})
+    required_skills = set(
+        CAREER_REQUIREMENTS.get(role, {}).keys()
+    )
 
-    questions = [
-        q for q in QUESTION_BANK
-        if q["skill"] in required_skills
-    ]
+    skill_aliases = {
+        "HTML/CSS": {"HTML", "CSS"},
+        "UI/UX Design": {"UI/UX"}
+    }
+
+    questions = []
+
+    for question in QUESTION_BANK:
+        skill = question["skill"]
+
+        if skill in required_skills:
+            questions.append(question)
+
+        elif skill in skill_aliases:
+            if required_skills.intersection(skill_aliases[skill]):
+                questions.append(question)
 
     return questions[:10]
 
@@ -788,12 +804,15 @@ def evaluate_mcqs(questions):
             skill_results[skill]["correct"] += 1
 
     total = len(questions)
+
     score = round(correct / total * 100) if total else 0
 
     weak_skills = []
 
     for skill, result in skill_results.items():
-        percentage = result["correct"] / result["total"] * 100
+        percentage = (
+            result["correct"] / result["total"] * 100
+        )
 
         if percentage < 60:
             weak_skills.append(skill)
@@ -823,7 +842,10 @@ def save_attempt(mode, role, score, weak_skills):
 
     profile = st.session_state.get("student_profile") or {}
 
-    existing = set(profile.get("assessment_weak_skills", []))
+    existing = set(
+        profile.get("assessment_weak_skills", [])
+    )
+
     existing.update(weak_skills)
 
     profile["assessment_weak_skills"] = sorted(existing)
@@ -870,10 +892,12 @@ def display_written_result(result):
             st.write(evaluation.get("feedback", ""))
 
             st.write("**Strengths**")
+
             for item in evaluation.get("strengths", []):
                 st.write(f"- {item}")
 
             st.write("**Areas to improve**")
+
             for item in evaluation.get("improvements", []):
                 st.write(f"- {item}")
 
@@ -914,54 +938,144 @@ with st.expander(
     "Create or update your profile",
     expanded=st.session_state["student_profile"] is None
 ):
+
+    previous_profile = (
+        st.session_state.get("student_profile") or {}
+    )
+
+    domain_options = ["Not sure yet"] + ALL_DOMAINS
+
+    previous_domain = previous_profile.get(
+        "target_domain",
+        "Not sure yet"
+    )
+
+    domain_index = (
+        domain_options.index(previous_domain)
+        if previous_domain in domain_options
+        else 0
+    )
+
+    target_domain = st.selectbox(
+        "Preferred Career Domain",
+        domain_options,
+        index=domain_index
+    )
+
+    available_roles = (
+        get_roles(target_domain)
+        if target_domain != "Not sure yet"
+        else ALL_ROLES
+    )
+
+    role_options = ["Not sure yet"] + available_roles
+
+    previous_role = previous_profile.get(
+        "target_role",
+        "Not sure yet"
+    )
+
+    role_index = (
+        role_options.index(previous_role)
+        if previous_role in role_options
+        else 0
+    )
+
     with st.form("profile_form"):
 
-        name = st.text_input("Your Name")
+        name = st.text_input(
+            "Your Name",
+            value=previous_profile.get("name", "")
+        )
+
+        degree_options = [
+            "B.Tech", "B.E.", "B.Sc.", "BCA",
+            "MCA", "M.Tech", "Other"
+        ]
+
+        previous_degree = previous_profile.get(
+            "degree",
+            "B.Tech"
+        )
 
         degree = st.selectbox(
             "Degree",
-            ["B.Tech", "B.E.", "B.Sc.", "BCA", "MCA", "M.Tech", "Other"]
+            degree_options,
+            index=(
+                degree_options.index(previous_degree)
+                if previous_degree in degree_options
+                else 0
+            )
         )
 
-        branch = st.text_input("Branch / Specialisation")
+        branch = st.text_input(
+            "Branch / Specialisation",
+            value=previous_profile.get("branch", "")
+        )
+
+        year_options = [
+            "1st Year", "2nd Year", "3rd Year",
+            "4th Year", "Graduate"
+        ]
+
+        previous_year = previous_profile.get(
+            "year",
+            "1st Year"
+        )
 
         year = st.selectbox(
             "Current Year",
-            ["1st Year", "2nd Year", "3rd Year", "4th Year", "Graduate"]
+            year_options,
+            index=(
+                year_options.index(previous_year)
+                if previous_year in year_options
+                else 0
+            )
         )
 
         interests = st.multiselect(
             "Career Interests",
-            list(INTEREST_MAPPING.keys())
+            ALL_DOMAINS,
+            default=[
+                item
+                for item in previous_profile.get("interests", [])
+                if item in ALL_DOMAINS
+            ]
         )
 
         target_role = st.selectbox(
             "Target Career Role",
-            [
-                "Not sure yet",
-                *CAREER_REQUIREMENTS.keys(),
-                "Other"
-            ]
+            role_options,
+            index=role_index
         )
-
-        custom_role = ""
-
-        if target_role == "Other":
-            custom_role = st.text_input("Enter your target role")
 
         st.write("### Current Skills")
 
+        previous_skills = previous_profile.get(
+            "current_skills",
+            {}
+        )
+
         selected_skills = st.multiselect(
             "Select skills you currently know",
-            ALL_SKILLS
+            ALL_SKILLS,
+            default=[
+                skill
+                for skill in previous_skills
+                if skill in ALL_SKILLS
+            ]
         )
 
         skill_levels = {}
 
         for skill in selected_skills:
+            previous_level = previous_skills.get(skill, 2)
+
             skill_levels[skill] = st.slider(
                 f"{skill} proficiency",
-                1, 5, 2,
+                1,
+                5,
+                int(previous_level),
                 key=f"profile_{skill}"
             )
 
@@ -970,35 +1084,78 @@ with st.expander(
             "4 = Advanced | 5 = Strong"
         )
 
-        experience = st.text_area("Experience / Internships")
-        projects = st.text_area("Projects completed")
-        certifications = st.text_area("Certifications")
+        experience = st.text_area(
+            "Experience / Internships",
+            value=previous_profile.get("experience", "")
+        )
+
+        projects = st.text_area(
+            "Projects completed",
+            value=previous_profile.get("projects", "")
+        )
+
+        certifications = st.text_area(
+            "Certifications",
+            value=previous_profile.get("certifications", "")
+        )
+
+        previous_hours = previous_profile.get(
+            "learning_hours_per_week",
+            10
+        )
 
         learning_hours = st.slider(
             "Available learning hours per week",
-            1, 40, 10
+            1,
+            40,
+            min(40, max(1, int(previous_hours)))
+        )
+
+        timeline_options = [4, 8, 12, 16, 24, 36, 52]
+
+        previous_timeline = previous_profile.get(
+            "target_timeline_weeks",
+            12
+        )
+
+        timeline_index = (
+            timeline_options.index(previous_timeline)
+            if previous_timeline in timeline_options
+            else 2
         )
 
         timeline = st.selectbox(
             "Target learning timeline",
-            [4, 8, 12, 16, 24, 36, 52],
-            index=2,
+            timeline_options,
+            index=timeline_index,
             format_func=lambda value: f"{value} weeks"
         )
 
+        preference_options = [
+            "Project-based learning",
+            "Video tutorials",
+            "Documentation",
+            "Practical exercises",
+            "Quizzes",
+            "Online courses"
+        ]
+
         preferences = st.multiselect(
             "Preferred learning methods",
-            [
-                "Project-based learning",
-                "Video tutorials",
-                "Documentation",
-                "Practical exercises",
-                "Quizzes",
-                "Online courses"
+            preference_options,
+            default=[
+                item
+                for item in previous_profile.get(
+                    "learning_preferences", []
+                )
+                if item in preference_options
             ]
         )
 
-        constraints = st.text_area("Learning constraints")
+        constraints = st.text_area(
+            "Learning constraints",
+            value=previous_profile.get("constraints", "")
+        )
 
         profile_submitted = st.form_submit_button(
             "Save My Profile",
@@ -1007,16 +1164,21 @@ with st.expander(
         )
 
     if profile_submitted:
+
         if not name.strip():
             st.error("Please enter your name.")
+
         elif not branch.strip():
             st.error("Please enter your branch.")
+
         elif not interests:
             st.error("Please select at least one career interest.")
-        elif target_role == "Other" and not custom_role.strip():
-            st.error("Please enter your target role.")
+
         else:
-            previous_profile = st.session_state.get("student_profile") or {}
+
+            previous_profile = (
+                st.session_state.get("student_profile") or {}
+            )
 
             profile = {
                 "student_id": previous_profile.get("student_id"),
@@ -1025,11 +1187,8 @@ with st.expander(
                 "branch": branch.strip(),
                 "year": year,
                 "interests": interests,
-                "target_role": (
-                    custom_role.strip()
-                    if target_role == "Other"
-                    else target_role
-                ),
+                "target_domain": target_domain,
+                "target_role": target_role,
                 "current_skills": skill_levels,
                 "experience": experience,
                 "projects": projects,
@@ -1039,14 +1198,19 @@ with st.expander(
                 "learning_preferences": preferences,
                 "constraints": constraints,
                 "assessment_weak_skills": previous_profile.get(
-                    "assessment_weak_skills", []
+                    "assessment_weak_skills",
+                    []
                 )
             }
 
             save_profile(profile)
+
             st.session_state["student_profile"] = profile
+
             st.success("Profile saved successfully!")
+
             st.rerun()
+
 
 # ==================================================
 # 11. MAIN APPLICATION
@@ -1070,31 +1234,41 @@ if profile:
         "📈 Progress"
     ])
 
+
     # ----------------------------------------------
     # DASHBOARD
     # ----------------------------------------------
 
     with tabs[0]:
+
         st.subheader("Your Career Dashboard")
 
         c1, c2, c3 = st.columns(3)
 
-        c1.metric("Target Role", role or "Not selected")
+        c1.metric(
+            "Target Role",
+            role or "Not selected"
+        )
+
         c2.metric(
             "Learning Hours / Week",
             f"{profile['learning_hours_per_week']} hrs"
         )
+
         c3.metric(
             "Learning Timeline",
             f"{profile['target_timeline_weeks']} weeks"
         )
 
         st.write("### Your Profile")
+
         st.write(f"**Degree:** {profile['degree']}")
         st.write(f"**Branch:** {profile['branch']}")
         st.write(f"**Year:** {profile['year']}")
+
         st.write(
-            "**Interests:** " + ", ".join(profile["interests"])
+            "**Interests:** "
+            + ", ".join(profile["interests"])
         )
 
         st.write(
@@ -1107,27 +1281,40 @@ if profile:
         )
 
         st.divider()
+
         st.subheader("Recommended Career Paths")
 
         for item in recommend_careers(profile)[:3]:
+
             st.write(
                 f"**{item['role']} — {item['score']}% profile match**"
             )
-            st.progress(min(item["score"] / 100, 1.0))
+
+            st.progress(
+                min(item["score"] / 100, 1.0)
+            )
+
             st.caption(
+                f"Domain: {item['domain']} | "
                 f"Reported skills: {item['matched']} of {item['total']}"
             )
+
 
     # ----------------------------------------------
     # SKILL ANALYSIS
     # ----------------------------------------------
 
     with tabs[1]:
+
         st.subheader("Your Skill Gap Analysis")
 
         gaps = calculate_skill_gaps(profile)
 
+        if not gaps:
+            st.info("No skill requirements are available for this role.")
+
         for item in gaps:
+
             st.write(f"**{item['skill']}**")
 
             c1, c2, c3 = st.columns(3)
@@ -1139,8 +1326,14 @@ if profile:
                 else "Not reported"
             )
 
-            c2.metric("Required Level", item["required"])
-            c3.write(f"**Status:** {item['status']}")
+            c2.metric(
+                "Required Level",
+                item["required"]
+            )
+
+            c3.write(
+                f"**Status:** {item['status']}"
+            )
 
             if item["current"] is not None:
                 st.progress(
@@ -1151,12 +1344,15 @@ if profile:
                 st.warning(
                     "Assessment results indicate this skill needs practice."
                 )
+
             elif item["status"] == "Skill gap":
                 st.info(
                     f"Improve by approximately {item['gap']} level(s)."
                 )
+
             elif item["status"] == "Requirement met":
                 st.success("Initial skill requirement met.")
+
             else:
                 st.caption(
                     "Current proficiency has not been reported."
@@ -1164,25 +1360,33 @@ if profile:
 
             st.divider()
 
+
     # ----------------------------------------------
     # ROADMAP
     # ----------------------------------------------
 
     with tabs[2]:
+
         st.subheader("Your Personalised Learning Roadmap")
 
         roadmap, roadmap_role = generate_learning_roadmap(profile)
 
         if roadmap:
+
             st.success(f"Learning path: {roadmap_role}")
 
             c1, c2, c3 = st.columns(3)
 
-            c1.metric("Duration", f"{len(roadmap)} weeks")
+            c1.metric(
+                "Duration",
+                f"{len(roadmap)} weeks"
+            )
+
             c2.metric(
                 "Hours / Week",
                 f"{profile['learning_hours_per_week']} hrs"
             )
+
             c3.metric(
                 "Total Hours",
                 f"{len(roadmap) * profile['learning_hours_per_week']} hrs"
@@ -1194,24 +1398,34 @@ if profile:
             )
 
             for item in roadmap:
+
                 with st.expander(
                     f"Week {item['week']} — {item['skill']}"
                 ):
-                    st.write(f"**Time:** {item['hours']} hours")
-                    st.write(f"**Activity:** {item['activity']}")
+
+                    st.write(
+                        f"**Time:** {item['hours']} hours"
+                    )
+
+                    st.write(
+                        f"**Activity:** {item['activity']}"
+                    )
 
                     if item["project"]:
                         st.success(
                             f"**Final Project:** {item['project']}"
                         )
+
         else:
             st.warning("A roadmap could not be generated.")
+
 
     # ----------------------------------------------
     # PRACTICE ARENA
     # ----------------------------------------------
 
     with tabs[3]:
+
         st.subheader("🎯 Practice Arena")
 
         st.write(
@@ -1230,24 +1444,37 @@ if profile:
             "Mock Interview"
         ])
 
+
         # ==========================================
         # MCQ TEST
         # ==========================================
 
         with practice_tabs[0]:
+
             st.write(f"**Assessment Role:** {role}")
 
             questions = get_mcq_questions(role)
 
             if not questions:
-                st.warning("No MCQs available for this role.")
+
+                st.warning(
+                    "MCQs are not yet available for this role. "
+                    "You can use Short Answers and Mock Interview meanwhile."
+                )
+
             else:
+
                 with st.form("mcq_form"):
+
                     for number, question in enumerate(questions, 1):
+
                         st.write(
                             f"**Q{number}. {question['question']}**"
                         )
-                        st.caption(f"Skill: {question['skill']}")
+
+                        st.caption(
+                            f"Skill: {question['skill']}"
+                        )
 
                         st.radio(
                             "Choose your answer",
@@ -1255,6 +1482,7 @@ if profile:
                             index=None,
                             key=f"mcq_{question['id']}"
                         )
+
                         st.divider()
 
                     submit_mcq = st.form_submit_button(
@@ -1264,6 +1492,7 @@ if profile:
                     )
 
                 if submit_mcq:
+
                     unanswered = [
                         q for q in questions
                         if st.session_state.get(
@@ -1272,10 +1501,13 @@ if profile:
                     ]
 
                     if unanswered:
+
                         st.warning(
                             f"Please answer all {len(questions)} questions."
                         )
+
                     else:
+
                         result = evaluate_mcqs(questions)
 
                         save_attempt(
@@ -1286,21 +1518,29 @@ if profile:
                         )
 
                         st.session_state["latest_mcq_result"] = result
+
                         st.rerun()
 
                 if "latest_mcq_result" in st.session_state:
+
                     result = st.session_state["latest_mcq_result"]
 
                     st.divider()
+
                     st.subheader("MCQ Result")
 
                     c1, c2, c3 = st.columns(3)
 
-                    c1.metric("Score", f"{result['score']}%")
+                    c1.metric(
+                        "Score",
+                        f"{result['score']}%"
+                    )
+
                     c2.metric(
                         "Correct",
                         f"{result['correct']}/{result['total']}"
                     )
+
                     c3.metric(
                         "Incorrect",
                         result["total"] - result["correct"]
@@ -1311,6 +1551,7 @@ if profile:
                     st.write("### Skill-wise Performance")
 
                     for skill, data in result["skill_results"].items():
+
                         percent = round(
                             data["correct"] / data["total"] * 100
                         )
@@ -1321,13 +1562,16 @@ if profile:
                         )
 
                     if result["weak_skills"]:
+
                         st.write("### Skills to Improve")
+
                         for skill in result["weak_skills"]:
                             st.warning(skill)
 
                     st.write("### Answer Review")
 
                     for number, question in enumerate(questions, 1):
+
                         selected = st.session_state.get(
                             f"mcq_{question['id']}"
                         )
@@ -1335,10 +1579,13 @@ if profile:
                         st.write(
                             f"**Q{number}. {question['question']}**"
                         )
+
                         st.write(f"Your answer: {selected}")
+
                         st.write(
                             f"Correct answer: {question['answer']}"
                         )
+
                         st.caption(question["explanation"])
 
                         if selected == question["answer"]:
@@ -1346,11 +1593,13 @@ if profile:
                         else:
                             st.error("Incorrect")
 
+
         # ==========================================
         # SHORT ANSWERS
         # ==========================================
 
         with practice_tabs[1]:
+
             st.write(f"**Assessment Role:** {role}")
 
             role_skills = list(
@@ -1363,23 +1612,43 @@ if profile:
                 if skill in SHORT_ANSWER_BANK
             ][:3]
 
+            if not short_questions:
+
+                details = get_role_details(role)
+
+                short_questions = [
+                    (
+                        skill,
+                        f"Explain the fundamentals of {skill} and describe "
+                        f"how it is used in the field of {role}."
+                    )
+                    for skill in role_skills[:3]
+                ]
+
             st.write(
                 "Answer the following questions in your own words. "
                 "Try to explain concepts clearly and include examples."
             )
 
             if not short_questions:
+
                 st.warning(
                     "No short-answer questions are available."
                 )
+
             else:
+
                 with st.form("short_answer_form"):
+
                     short_answers = []
 
                     for number, (skill, question) in enumerate(
-                        short_questions, 1
+                        short_questions,
+                        1
                     ):
+
                         st.write(f"**Q{number}. {question}**")
+
                         st.caption(f"Skill: {skill}")
 
                         answer = st.text_area(
@@ -1389,6 +1658,7 @@ if profile:
                         )
 
                         short_answers.append(answer)
+
                         st.divider()
 
                     submit_short = st.form_submit_button(
@@ -1398,16 +1668,22 @@ if profile:
                     )
 
                 if submit_short:
+
                     if any(
                         not answer.strip()
                         for answer in short_answers
                     ):
+
                         st.warning("Please answer every question.")
+
                     else:
+
                         with st.spinner(
                             "Gemini is evaluating your answers..."
                         ):
+
                             try:
+
                                 result = evaluate_written_answers(
                                     "Short-answer assessment",
                                     role,
@@ -1438,23 +1714,37 @@ if profile:
                                 st.rerun()
 
                             except Exception as error:
+
                                 st.error(
                                     f"Evaluation failed: {error}"
                                 )
 
                 if "latest_short_result" in st.session_state:
+
                     display_written_result(
                         st.session_state["latest_short_result"]
                     )
+
 
         # ==========================================
         # MOCK INTERVIEW
         # ==========================================
 
         with practice_tabs[2]:
+
             st.write(f"**Interview Role:** {role}")
 
             interview_questions = INTERVIEW_BANK.get(role, [])
+
+            if not interview_questions:
+
+                details = get_role_details(role)
+
+                interview_questions = [
+                    f"Explain your understanding of {skill} and its importance "
+                    f"in the role of {role}."
+                    for skill in details.get("skills", [])[:4]
+                ]
 
             st.write(
                 "Answer as if you are speaking to an interviewer. "
@@ -1467,12 +1757,16 @@ if profile:
             )
 
             if interview_questions:
+
                 with st.form("mock_interview_form"):
+
                     interview_answers = []
 
                     for number, question in enumerate(
-                        interview_questions, 1
+                        interview_questions,
+                        1
                     ):
+
                         st.write(
                             f"**Question {number}: {question}**"
                         )
@@ -1484,6 +1778,7 @@ if profile:
                         )
 
                         interview_answers.append(answer)
+
                         st.divider()
 
                     submit_interview = st.form_submit_button(
@@ -1493,18 +1788,24 @@ if profile:
                     )
 
                 if submit_interview:
+
                     if any(
                         not answer.strip()
                         for answer in interview_answers
                     ):
+
                         st.warning(
                             "Please answer all interview questions."
                         )
+
                     else:
+
                         with st.spinner(
                             "Your interviewer is reviewing all responses..."
                         ):
+
                             try:
+
                                 result = evaluate_written_answers(
                                     "Mock interview",
                                     role,
@@ -1526,44 +1827,66 @@ if profile:
                                 st.rerun()
 
                             except Exception as error:
+
                                 st.error(
                                     f"Interview evaluation failed: {error}"
                                 )
 
                 if "latest_interview_result" in st.session_state:
+
                     display_written_result(
                         st.session_state["latest_interview_result"]
                     )
+
 
     # ----------------------------------------------
     # PROGRESS
     # ----------------------------------------------
 
     with tabs[4]:
+
         st.subheader("Your Learning Progress")
 
         student_id = profile.get("student_id")
+
         attempts = get_assessments(student_id)
 
         if not attempts:
+
             st.info(
                 "Complete an assessment to start tracking your progress."
             )
+
         else:
+
             average = round(
                 sum(item["score"] for item in attempts) / len(attempts),
                 1
             )
 
-            best = max(item["score"] for item in attempts)
+            best = max(
+                item["score"] for item in attempts
+            )
 
             c1, c2, c3 = st.columns(3)
 
-            c1.metric("Total Attempts", len(attempts))
-            c2.metric("Average Score", f"{average}%")
-            c3.metric("Best Score", f"{best}%")
+            c1.metric(
+                "Total Attempts",
+                len(attempts)
+            )
+
+            c2.metric(
+                "Average Score",
+                f"{average}%"
+            )
+
+            c3.metric(
+                "Best Score",
+                f"{best}%"
+            )
 
             st.divider()
+
             st.subheader("Assessment History")
 
             st.dataframe(
@@ -1613,6 +1936,7 @@ if profile:
             )
 
 else:
+
     st.info(
         "Create your student profile to access your career dashboard, "
         "skill analysis, roadmap and Practice Arena."

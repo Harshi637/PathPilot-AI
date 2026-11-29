@@ -1,0 +1,238 @@
+
+{
+  "domains": {
+    "AI & Machine Learning": {
+      "roles": {
+        "AI/ML Engineer": {
+          "skills": ["Python", "Statistics", "Linear Algebra", "NumPy", "Pandas", "Machine Learning", "Deep Learning"],
+          "optional_skills": ["TensorFlow", "PyTorch", "Scikit-learn"],
+          "projects": ["House Price Prediction", "Image Classification", "Recommendation System"]
+        },
+        "Generative AI Engineer": {
+          "skills": ["Python", "Machine Learning", "Deep Learning", "Embeddings", "Prompt Engineering", "RAG"],
+          "optional_skills": ["LangChain", "FAISS", "Vector Databases", "LLM APIs"],
+          "projects": ["PDF Question Answering", "AI Research Assistant", "Resume Assistant"]
+        },
+        "AI Researcher": {
+          "skills": ["Python", "Linear Algebra", "Statistics", "Machine Learning", "Deep Learning"],
+          "optional_skills": ["Research Methods", "PyTorch", "Scientific Computing"],
+          "projects": ["Paper Implementation", "Neural Network Experiment"]
+        }
+      }
+    },
+    "Data & Analytics": {
+      "roles": {
+        "Data Analyst": {
+          "skills": ["SQL", "Excel", "Python", "Statistics", "Pandas", "Data Visualization"],
+          "optional_skills": ["Power BI", "Tableau", "Business Intelligence"],
+          "projects": ["Sales Dashboard", "Customer Analysis"]
+        },
+        "Data Scientist": {
+          "skills": ["Python", "SQL", "Statistics", "Linear Algebra", "Pandas", "Machine Learning"],
+          "optional_skills": ["Scikit-learn", "Data Visualization", "Deep Learning"],
+          "projects": ["Customer Churn Prediction", "Sales Forecasting"]
+        },
+        "Business Intelligence Analyst": {
+          "skills": ["SQL", "Excel", "Data Visualization", "Statistics"],
+          "optional_skills": ["Power BI", "Tableau", "Business Analysis"],
+          "projects": ["Business Performance Dashboard", "Market Analysis"]
+        }
+      }
+    },
+    "Software & IT": {
+      "roles": {
+        "Software Developer": {
+          "skills": ["Python", "Java", "Data Structures", "Algorithms", "OOP", "Git"],
+          "optional_skills": ["C++", "SQL", "Linux", "System Design"],
+          "projects": ["Task Management System", "Library Management System"]
+        },
+        "Web Developer": {
+          "skills": ["HTML", "CSS", "JavaScript", "Git"],
+          "optional_skills": ["React", "Node.js", "SQL", "REST APIs"],
+          "projects": ["Portfolio Website", "E-commerce Website"]
+        },
+        "QA Automation Engineer": {
+          "skills": ["Python", "Programming Fundamentals", "Testing", "Git"],
+          "optional_skills": ["Selenium", "API Testing", "SQL"],
+          "projects": ["Automated Website Testing", "API Test Suite"]
+        }
+      }
+    },
+    "Cybersecurity": {
+      "roles": {
+        "Cybersecurity Analyst": {
+          "skills": ["Networking", "Linux", "Operating Systems", "Cybersecurity"],
+          "optional_skills": ["Python", "SIEM", "Cryptography"],
+          "projects": ["Network Security Audit", "Log Analysis"]
+        },
+        "Security Engineer": {
+          "skills": ["Networking", "Linux", "Python", "Cybersecurity"],
+          "optional_skills": ["Cloud Security", "Cryptography", "Secure Coding"],
+          "projects": ["Secure Login System", "Security Monitoring Tool"]
+        },
+        "Digital Forensics Analyst": {
+          "skills": ["Operating Systems", "Networking", "Cybersecurity"],
+          "optional_skills": ["Linux", "Python", "Digital Forensics"],
+          "projects": ["File Integrity Checker", "Forensic Log Analysis"]
+        }
+      }
+    },
+    "Cloud & Networking": {
+      "roles": {
+        "Cloud Engineer": {
+          "skills": ["Linux", "Networking", "Python", "Cloud Computing"],
+          "optional_skills": ["AWS", "Azure", "Docker", "Kubernetes"],
+          "projects": ["Cloud Hosted Website", "Cloud Storage Application"]
+        },
+        "Network Engineer": {
+          "skills": ["Networking", "Operating Systems", "Linux"],
+          "optional_skills": ["Python", "Network Security", "Cloud Computing"],
+          "projects": ["Network Monitoring Tool", "Network Topology Design"]
+        },
+        "DevOps Engineer": {
+          "skills": ["Linux", "Python", "Git", "Cloud Computing"],
+          "optional_skills": ["Docker", "Kubernetes", "CI/CD"],
+          "projects": ["Automated Deployment Pipeline", "Containerised Application"]
+        }
+      }
+    },
+    "Electronics & Electrical": {
+      "roles": {
+        "Embedded Systems Engineer": {
+          "skills": ["C", "C++", "Digital Electronics", "Microcontrollers"],
+          "optional_skills": ["Python", "Embedded C", "IoT"],
+          "projects": ["Smart Home System", "Sensor Monitoring System"]
+        },
+        "VLSI Design Engineer": {
+          "skills": ["Digital Electronics", "Logic Design", "Computer Architecture"],
+          "optional_skills": ["Verilog", "VHDL", "Semiconductor Basics"],
+          "projects": ["ALU Design", "Digital Circuit Simulation"]
+        },
+        "IoT Engineer": {
+          "skills": ["C", "Python", "Networking", "Microcontrollers"],
+          "optional_skills": ["Embedded Systems", "Cloud Computing", "Sensors"],
+          "projects": ["Smart Agriculture System", "IoT Energy Monitor"]
+        }
+      }
+    },
+    "Mechanical & Civil": {
+      "roles": {
+        "Mechanical Design Engineer": {
+          "skills": ["Engineering Mathematics", "Physics", "CAD"],
+          "optional_skills": ["SolidWorks", "AutoCAD", "Simulation"],
+          "projects": ["Mechanical Component Design", "3D Assembly Model"]
+        },
+        "Civil Design Engineer": {
+          "skills": ["Engineering Mathematics", "Structural Analysis", "CAD"],
+          "optional_skills": ["AutoCAD", "Revit", "Construction Management"],
+          "projects": ["Building Plan", "Structural Design Model"]
+        },
+        "Robotics Engineer": {
+          "skills": ["Python", "C++", "Physics", "Linear Algebra"],
+          "optional_skills": ["Control Systems", "ROS", "Computer Vision"],
+          "projects": ["Line Following Robot", "Obstacle Avoidance Robot"]
+        }
+      }
+    },
+    "Business & Management": {
+      "roles": {
+        "Business Analyst": {
+          "skills": ["Excel", "Statistics", "Communication", "Business Analysis"],
+          "optional_skills": ["SQL", "Power BI", "Project Management"],
+          "projects": ["Business Case Study", "Process Improvement Analysis"]
+        },
+        "Product Manager": {
+          "skills": ["Communication", "Problem Solving", "Business Analysis"],
+          "optional_skills": ["UI/UX", "Agile", "Data Analysis"],
+          "projects": ["Product Requirement Document", "Product Strategy Case Study"]
+        },
+        "Project Manager": {
+          "skills": ["Communication", "Project Management", "Problem Solving"],
+          "optional_skills": ["Agile", "Risk Management", "Excel"],
+          "projects": ["Project Plan", "Project Risk Assessment"]
+        }
+      }
+    },
+    "Finance & Economics": {
+      "roles": {
+        "Financial Analyst": {
+          "skills": ["Excel", "Statistics", "Financial Analysis", "Mathematics"],
+          "optional_skills": ["Python", "SQL", "Financial Modelling"],
+          "projects": ["Company Financial Analysis", "Investment Dashboard"]
+        },
+        "Risk Analyst": {
+          "skills": ["Statistics", "Probability", "Excel", "Mathematics"],
+          "optional_skills": ["Python", "SQL", "Financial Modelling"],
+          "projects": ["Credit Risk Prediction", "Risk Analysis Dashboard"]
+        },
+        "FinTech Analyst": {
+          "skills": ["Python", "SQL", "Statistics", "Financial Analysis"],
+          "optional_skills": ["Machine Learning", "Excel", "Blockchain"],
+          "projects": ["Fraud Detection System", "Personal Finance Tracker"]
+        }
+      }
+    },
+    "Design & Creative Arts": {
+      "roles": {
+        "UI/UX Designer": {
+          "skills": ["UI/UX", "Figma", "Wireframing", "Prototyping", "Design Thinking"],
+          "optional_skills": ["User Research", "HTML", "CSS"],
+          "projects": ["Mobile App Prototype", "Website Redesign"]
+        },
+        "3D Artist": {
+          "skills": ["Blender", "3D Modelling", "Texturing", "Lighting"],
+          "optional_skills": ["Animation", "Rendering", "Sculpting"],
+          "projects": ["3D Environment", "Product Visualisation"]
+        },
+        "Animator": {
+          "skills": ["Animation", "Blender", "Storyboarding", "Visual Design"],
+          "optional_skills": ["3D Modelling", "Character Design", "Video Editing"],
+          "projects": ["Character Animation", "Short Animated Scene"]
+        },
+        "Graphic Designer": {
+          "skills": ["Graphic Design", "Typography", "Visual Design"],
+          "optional_skills": ["Figma", "Photoshop", "Illustrator"],
+          "projects": ["Brand Identity", "Poster Design"]
+        }
+      }
+    },
+    "Healthcare & Life Sciences": {
+      "roles": {
+        "Bioinformatics Analyst": {
+          "skills": ["Python", "Statistics", "Biology", "Data Analysis"],
+          "optional_skills": ["R Programming", "Machine Learning", "Genomics"],
+          "projects": ["DNA Sequence Analysis", "Biological Data Visualisation"]
+        },
+        "Clinical Research Associate": {
+          "skills": ["Biology", "Research Methods", "Data Analysis", "Communication"],
+          "optional_skills": ["Statistics", "Clinical Data Management"],
+          "projects": ["Clinical Study Report", "Research Data Analysis"]
+        },
+        "Health Informatics Analyst": {
+          "skills": ["Data Analysis", "SQL", "Healthcare Systems", "Statistics"],
+          "optional_skills": ["Python", "Machine Learning", "Data Visualization"],
+          "projects": ["Healthcare Data Dashboard", "Patient Record Analysis"]
+        }
+      }
+    },
+    "Science & Research": {
+      "roles": {
+        "Research Associate": {
+          "skills": ["Research Methods", "Statistics", "Data Analysis", "Communication"],
+          "optional_skills": ["Python", "Scientific Computing", "Technical Writing"],
+          "projects": ["Literature Review", "Research Data Analysis"]
+        },
+        "Physicist": {
+          "skills": ["Physics", "Mathematics", "Calculus", "Linear Algebra"],
+          "optional_skills": ["Python", "Scientific Computing", "Simulation"],
+          "projects": ["Physics Simulation", "Experimental Data Analysis"]
+        },
+        "Mathematical Modeller": {
+          "skills": ["Mathematics", "Calculus", "Linear Algebra", "Statistics"],
+          "optional_skills": ["Python", "Numerical Methods", "Simulation"],
+          "projects": ["Population Growth Model", "Optimisation Model"]
+        }
+      }
+    }
+  }
+}
