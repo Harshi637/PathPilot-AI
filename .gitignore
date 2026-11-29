@@ -1,7 +1,6 @@
-
+.streamlit/secrets.toml
+.env
 venv/
 __pycache__/
-.env
-.streamlit/secrets.toml
 *.pyc
-.ipynb_checkpoints/
+database/pathpilot.db
