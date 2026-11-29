@@ -4,6 +4,12 @@
 
 PathPilot AI is an AI-powered career development platform that helps students discover suitable career paths, identify skill gaps, and build personalised learning roadmaps.
 
+## 🎥 Project Demo
+
+**Watch the complete working demonstration:**
+
+[▶️ View PathPilot AI Demo on Google Drive](https://drive.google.com/file/d/1z79vn5r_HcgiyBqRRycEtcrLVE-e53Ss/view?usp=sharing)
+
 ## 🌟 Features
 
 ### 1. Career Discovery
