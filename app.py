@@ -41,18 +41,69 @@ CAREER_REQUIREMENTS = {
         "Data Visualization": 3
     },
 
+    "Data Analyst": {
+        "Python": 3,
+        "SQL": 4,
+        "Pandas": 4,
+        "Statistics": 3,
+        "Data Visualization": 4
+    },
+
     "Software Developer": {
         "Python": 3,
         "C / C++": 3,
         "Java": 3,
         "SQL": 3,
         "Git": 3
+    },
+
+    "Web Developer": {
+        "HTML / CSS / JavaScript": 4,
+        "Python": 2,
+        "Git": 3
+    },
+
+    "Cybersecurity Analyst": {
+        "Python": 3,
+        "Linux": 4,
+        "Networking": 4,
+        "Cybersecurity": 4
+    },
+
+    "Cloud Engineer": {
+        "Python": 3,
+        "Linux": 4,
+        "Networking": 3,
+        "Cloud Computing": 4,
+        "Git": 3
+    },
+
+    "UI/UX Designer": {
+        "UI/UX Design": 4,
+        "Figma": 4,
+        "Design": 3,
+        "Prototyping": 3
     }
 }
 
 
 # ==========================================
-# 2. SKILL GAP CALCULATION
+# 2. CAREER INTEREST MAPPING
+# ==========================================
+
+INTEREST_MAPPING = {
+    "Artificial Intelligence / Machine Learning": "AI/ML",
+    "Generative AI": "Generative AI",
+    "Data Science": "Data Science",
+    "Web Development": "Web Development",
+    "Cybersecurity": "Cybersecurity",
+    "Cloud Computing / DevOps": "Cloud/DevOps",
+    "UI/UX Design": "UI/UX"
+}
+
+
+# ==========================================
+# 3. SKILL GAP CALCULATION
 # ==========================================
 
 def calculate_skill_gaps(profile):
@@ -74,17 +125,18 @@ def calculate_skill_gaps(profile):
     for skill, target in requirements.items():
 
         reported = skill in current_skills
-
         current = current_skills.get(skill)
 
-        gap = max(0, target - current) if reported else None
+        if reported:
+            gap = max(0, target - current)
 
-        if not reported:
-            status = "Not reported"
-        elif gap > 0:
-            status = "Needs improvement"
+            if gap > 0:
+                status = "Needs improvement"
+            else:
+                status = "Target reached"
         else:
-            status = "Target reached"
+            gap = None
+            status = "Not reported"
 
         gaps.append({
             "skill": skill,
@@ -94,8 +146,9 @@ def calculate_skill_gaps(profile):
             "status": status
         })
 
-    # Skills with known gaps first.
-    # Unreported skills appear after reported skills.
+    # Show reported skill gaps first.
+    # Unreported skills appear afterwards.
+
     gaps.sort(
         key=lambda x: (
             x["gap"] is None,
@@ -106,48 +159,89 @@ def calculate_skill_gaps(profile):
     return gaps
 
 
+# ==========================================
+# 4. CAREER RECOMMENDATION ENGINE
+# ==========================================
+
 def recommend_careers(profile):
+
     current_skills = profile.get("current_skills", {})
-    interests = profile.get("career_interests", [])
+    interests = profile.get("interests", [])
+
+    normalised_interests = {
+        INTEREST_MAPPING.get(item, item)
+        for item in interests
+    }
 
     career_profiles = {
+
         "AI/ML Engineer": {
-            "skills": ["Python", "Statistics", "Linear Algebra", "NumPy",
-                       "Pandas", "Machine Learning", "Deep Learning"],
+            "skills": [
+                "Python", "Statistics", "Linear Algebra",
+                "NumPy", "Pandas", "Machine Learning",
+                "Deep Learning"
+            ],
             "interests": ["AI/ML", "Data Science"]
         },
+
         "Generative AI Engineer": {
-            "skills": ["Python", "Machine Learning", "Deep Learning",
-                       "GenAI", "SQL"],
+            "skills": [
+                "Python", "Machine Learning",
+                "Deep Learning", "Generative AI", "SQL"
+            ],
             "interests": ["Generative AI", "AI/ML"]
         },
+
         "Data Scientist": {
-            "skills": ["Python", "Statistics", "Linear Algebra",
-                       "NumPy", "Pandas", "SQL", "Machine Learning"],
+            "skills": [
+                "Python", "Statistics", "Linear Algebra",
+                "NumPy", "Pandas", "SQL",
+                "Machine Learning"
+            ],
             "interests": ["Data Science", "AI/ML"]
         },
+
         "Data Analyst": {
-            "skills": ["Python", "SQL", "Pandas", "Data Visualization"],
+            "skills": [
+                "Python", "SQL", "Pandas",
+                "Statistics", "Data Visualization"
+            ],
             "interests": ["Data Science"]
         },
+
         "Software Developer": {
-            "skills": ["Python", "C/C++", "Java", "SQL", "Git"],
+            "skills": [
+                "Python", "C / C++", "Java", "SQL", "Git"
+            ],
             "interests": ["Web Development"]
         },
+
         "Web Developer": {
-            "skills": ["HTML", "CSS", "JavaScript", "Python", "Git"],
+            "skills": [
+                "HTML / CSS / JavaScript", "Python", "Git"
+            ],
             "interests": ["Web Development", "UI/UX"]
         },
+
         "Cybersecurity Analyst": {
-            "skills": ["Python", "Networking", "Linux", "Cybersecurity"],
+            "skills": [
+                "Python", "Linux", "Networking", "Cybersecurity"
+            ],
             "interests": ["Cybersecurity"]
         },
+
         "Cloud Engineer": {
-            "skills": ["Python", "Linux", "Networking", "Cloud Computing", "Git"],
+            "skills": [
+                "Python", "Linux", "Networking",
+                "Cloud Computing", "Git"
+            ],
             "interests": ["Cloud/DevOps"]
         },
+
         "UI/UX Designer": {
-            "skills": ["UI/UX", "Figma", "Design", "Prototyping"],
+            "skills": [
+                "UI/UX Design", "Figma", "Design", "Prototyping"
+            ],
             "interests": ["UI/UX"]
         }
     }
@@ -155,31 +249,47 @@ def recommend_careers(profile):
     recommendations = []
 
     for role, details in career_profiles.items():
+
         required_skills = details["skills"]
 
-        skill_score = sum(
+        # Missing skills count as zero for coverage.
+        # This avoids overstating the student's skill match.
+
+        total_skill_points = sum(
             current_skills.get(skill, 0)
             for skill in required_skills
-        ) / (len(required_skills) * 5) * 100
+        )
 
-        matching_interests = set(interests).intersection(
-            details["interests"]
+        maximum_skill_points = len(required_skills) * 5
+
+        skill_score = (
+            total_skill_points / maximum_skill_points
+        ) * 100
+
+        matching_interests = (
+            normalised_interests.intersection(
+                details["interests"]
+            )
         )
 
         interest_score = (
-            len(matching_interests) / len(details["interests"]) * 100
-        )
+            len(matching_interests)
+            / len(details["interests"])
+        ) * 100
 
-        if not current_skills:
-            final_score = interest_score
-        else:
-            final_score = (0.65 * skill_score) + (0.35 * interest_score)
+        # Give skills more weight than interests.
+
+        final_score = (
+            0.65 * skill_score
+            + 0.35 * interest_score
+        )
 
         recommendations.append({
             "role": role,
             "score": round(final_score, 1),
             "skill_score": round(skill_score, 1),
-            "interest_match": list(matching_interests)
+            "interest_score": round(interest_score, 1),
+            "interest_match": sorted(matching_interests)
         })
 
     recommendations.sort(
@@ -189,8 +299,9 @@ def recommend_careers(profile):
 
     return recommendations[:3]
 
+
 # ==========================================
-# 3. STREAMLIT CONFIGURATION
+# 5. STREAMLIT CONFIGURATION
 # ==========================================
 
 st.set_page_config(
@@ -214,7 +325,7 @@ st.divider()
 
 
 # ==========================================
-# 4. STUDENT ONBOARDING FORM
+# 6. STUDENT ONBOARDING FORM
 # ==========================================
 
 with st.form("student_profile_form"):
@@ -298,7 +409,15 @@ with st.form("student_profile_form"):
         "Data Visualization",
         "HTML / CSS / JavaScript",
         "Git",
-        "Model Deployment"
+        "Model Deployment",
+        "Linux",
+        "Networking",
+        "Cybersecurity",
+        "Cloud Computing",
+        "UI/UX Design",
+        "Figma",
+        "Design",
+        "Prototyping"
     ]
 
     selected_skills = st.multiselect(
@@ -355,7 +474,7 @@ with st.form("student_profile_form"):
     )
 
     timeline = st.selectbox(
-        "Your target learning timeline",
+        "Your target learning timeline (weeks)",
         [4, 8, 12, 16, 24, 36, 52]
     )
 
@@ -383,7 +502,7 @@ with st.form("student_profile_form"):
 
 
 # ==========================================
-# 5. PROFILE CREATION AND VALIDATION
+# 7. PROFILE CREATION AND VALIDATION
 # ==========================================
 
 if submitted:
@@ -437,48 +556,62 @@ if submitted:
 
         st.success("Your profile has been created!")
 
-        # ----------------------------------
-        # PROFILE PREVIEW
-        # ----------------------------------
 
-        st.subheader("Profile Preview")
+# ==========================================
+# 8. DISPLAY PROFILE AND ANALYSIS
+# ==========================================
 
+if "student_profile" in st.session_state:
+
+    profile = st.session_state["student_profile"]
+
+    st.divider()
+
+    # --------------------------------------
+    # PROFILE PREVIEW
+    # --------------------------------------
+
+    st.header("Your Profile")
+
+    with st.expander("View Profile Details", expanded=False):
         st.json(profile)
 
-        # ----------------------------------
-        # SKILL GAP ANALYSIS
-        # ----------------------------------
+    # --------------------------------------
+    # SKILL GAP ANALYSIS
+    # --------------------------------------
 
-        skill_gaps = calculate_skill_gaps(profile)
+    st.header("📊 Your Initial Skill Gap Analysis")
 
-        if skill_gaps is None:
+    skill_gaps = calculate_skill_gaps(profile)
 
-            st.info(
-                "Career-specific skill analysis is not available "
-                "for the selected role yet. Career discovery "
-                "can help identify suitable roles."
-            )
+    if skill_gaps is None:
 
-        else:
+        st.info(
+            "You haven't selected a specific career role yet. "
+            "Explore the career recommendations below to identify "
+            "a suitable role."
+        )
 
-            st.subheader("Your Initial Skill Gap Analysis")
+    else:
 
-            st.caption(
-                "Skill levels shown here are self-reported. "
-                "Practice assessments will help validate them."
-            )
+        st.caption(
+            "Skill levels are self-reported. "
+            "Practice assessments will help validate your proficiency."
+        )
 
-            for item in skill_gaps:
+        for item in skill_gaps:
+
+            with st.container(border=True):
 
                 st.write(
-                    f"**{item['skill']}** — {item['status']}"
+                    f"**{item['skill']}**"
                 )
 
                 if item["current_level"] is None:
 
-                    st.caption(
-                        f"Self-assessment not provided | "
-                        f"Target: {item['target_level']}/5"
+                    st.warning(
+                        f"Not reported | Target: "
+                        f"{item['target_level']}/5"
                     )
 
                 else:
@@ -487,28 +620,75 @@ if submitted:
                         item["current_level"] / 5
                     )
 
-                    st.caption(
-                        f"Self-reported: {item['current_level']}/5 | "
-                        f"Target: {item['target_level']}/5 | "
-                        f"Gap: {item['gap']}"
+                    st.write(
+                        f"Current: {item['current_level']}/5 "
+                        f"| Target: {item['target_level']}/5 "
+                        f"| Gap: {item['gap']}"
                     )
-        
-        st.divider()
 
-        st.header("🎯 Your Career Recommendations")
+                    if item["gap"] == 0:
+                        st.success("Target level reached")
 
-        recommendations = recommend_careers(profile)
+                    else:
+                        st.warning("Needs improvement")
 
-        for index, item in enumerate(recommendations, start=1):
-            st.subheader(f"{index}. {item['role']}")
-            st.progress(item["score"] / 100)
 
-            st.write(f"**Career Match:** {item['score']}%")
-            st.write(f"**Skill Match:** {item['skill_score']}%")
+    # --------------------------------------
+    # CAREER RECOMMENDATIONS
+    # --------------------------------------
+
+    st.divider()
+
+    st.header("🎯 Your Career Recommendations")
+
+    st.caption(
+        "Career matches are preliminary estimates based on "
+        "your selected interests and self-reported skills."
+    )
+
+    recommendations = recommend_careers(profile)
+
+    for index, item in enumerate(recommendations, start=1):
+
+        with st.container(border=True):
+
+            st.subheader(
+                f"{index}. {item['role']}"
+            )
+
+            st.progress(
+                item["score"] / 100
+            )
+
+            st.write(
+                f"**Career Match:** {item['score']}%"
+            )
+
+            st.write(
+                f"**Skill Coverage Match:** {item['skill_score']}%"
+            )
+
+            st.write(
+                f"**Interest Match:** {item['interest_score']}%"
+            )
 
             if item["interest_match"]:
+
                 st.write(
                     "**Matching Interests:** "
                     + ", ".join(item["interest_match"])
                 )
 
+            else:
+
+                st.caption(
+                    "No direct interest match. "
+                    "This recommendation is based mainly on skill coverage."
+                )
+
+    st.divider()
+
+    st.info(
+        "Your profile, skill gaps and career recommendations "
+        "are ready for the next stage: personalised learning roadmap."
+    )
