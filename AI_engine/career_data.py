@@ -1,4 +1,4 @@
-
+﻿
 import json
 from pathlib import Path
 
@@ -59,3 +59,4 @@ def get_all_skills():
             skills.update(role_data.get("optional_skills", []))
 
     return sorted(skills)
+

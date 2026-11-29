@@ -1,372 +1,305 @@
+﻿
+# AI_engine/assessment_engine.py
 
-import json
 import random
-import hashlib
-import streamlit as st
+import re
 
 from AI_engine.question_bank import (
     MCQ_BANK,
-    SHORT_ANSWER_BANK,
-    INTERVIEW_BANK
+    SHORT_BANK,
+    INTERVIEW_BANK,
 )
-
 
 LEVEL_NAMES = {
     0: "Initial Assessment",
-    1: "Level 1 - Applied Understanding",
+    1: "Level 1 - Beginner",
     2: "Level 2 - Intermediate",
-    3: "Level 3 - Practical Challenges"
+    3: "Level 3 - Advanced",
 }
 
 
-def _stable_seed(role, level, attempt, mode):
-    raw = f"{role}-{level}-{attempt}-{mode}"
-    return int(hashlib.md5(raw.encode()).hexdigest()[:8], 16)
+def normalize(value):
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
-def _gemini_generate(role, skills, level, mode, count, existing):
-    from google import genai
-    import os
+def match_skill(skill, bank):
+    target = normalize(skill)
 
-    try:
-        api_key = st.secrets.get("GEMINI_API_KEY", "")
-    except Exception:
-        api_key = ""
+    if target in [normalize(item) for item in bank]:
+        for item in bank:
+            if normalize(item) == target:
+                return item
 
-    api_key = api_key or os.getenv("GEMINI_API_KEY", "")
+    aliases = {
+        "datastructure": "Data Structures",
+        "datastructures": "Data Structures",
+        "dsa": "Data Structures",
+        "ml": "Machine Learning",
+        "ai": "Generative AI",
+        "genai": "Generative AI",
+        "linearalgebra": "Linear Algebra",
+        "webdevelopment": "HTML/CSS",
+        "frontend": "HTML/CSS",
+        "datavisualisation": "Data Visualization",
+        "datavisualization": "Data Visualization",
+        "ux": "UI/UX Design",
+        "uiux": "UI/UX Design",
+    }
 
-    if not api_key:
-        return []
+    alias = aliases.get(target)
 
-    client = genai.Client(api_key=api_key)
+    if alias and alias in bank:
+        return alias
 
-    difficulty = {
-        0: "beginner foundational",
-        1: "slightly harder application-based",
-        2: "intermediate analytical and problem-solving",
-        3: "moderately challenging real-world case-based"
-    }[level]
+    for item in bank:
+        item_normalized = normalize(item)
+        if target in item_normalized or item_normalized in target:
+            return item
 
-    if mode == "mcq":
-        output_format = """
-Return a JSON array of objects:
-[
- {
-  "skill": "skill name",
-  "question": "question",
-  "options": ["A", "B", "C", "D"],
-  "answer": "exact correct option",
-  "explanation": "short explanation"
- }
-]
-"""
-    else:
-        output_format = """
-Return a JSON array of objects:
-[
- {
-  "skill": "skill name",
-  "question": "open-ended question"
- }
-]
-"""
-
-    prompt = f"""
-You are creating an assessment for a {role} candidate.
-
-Required skills:
-{json.dumps(skills)}
-
-Difficulty:
-{difficulty}
-
-Assessment type:
-{mode}
-
-Generate exactly {count} unique, relevant questions.
-
-Rules:
-- Questions must match the career role.
-- Cover different skills where possible.
-- Do not repeat these existing questions:
-{json.dumps(existing)}
-- Use realistic and technically correct questions.
-- Avoid vague questions.
-- Do not assume professional experience.
-- Difficulty should increase gradually.
-- For MCQs, use four plausible options and exactly one correct answer.
-
-{output_format}
-
-Return only valid JSON. No Markdown fences.
-"""
-
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=prompt,
-            config={"response_mime_type": "application/json"}
-        )
-
-        result = json.loads(response.text)
-
-        if not isinstance(result, list):
-            return []
-
-        return result
-
-    except Exception:
-        return []
+    return None
 
 
-def _bank_mcqs(skills, level):
-    questions = []
+def _select_skills(skills, bank):
+    selected = []
 
-    for item in MCQ_BANK:
-        if item["skill"] in skills and item["difficulty"] <= level + 1:
-            questions.append(dict(item))
+    for skill in skills or []:
+        matched = match_skill(skill, bank)
 
-    return questions
+        if matched and matched not in selected:
+            selected.append(matched)
 
+    if not selected:
+        selected = list(bank.keys())
 
-def _make_fallback_mcq(skill, level, index):
-    templates = [
-        {
-            "question": f"Which approach is most appropriate when working with {skill}?",
-            "options": [
-                "Choose an approach based on the problem requirements",
-                "Always use the most complicated method",
-                "Ignore input validation",
-                "Avoid testing the result"
-            ],
-            "answer": "Choose an approach based on the problem requirements",
-            "explanation": "The correct approach depends on the problem and its constraints."
-        },
-        {
-            "question": f"Why is understanding {skill} important in a {skill} task?",
-            "options": [
-                "It helps select and apply appropriate techniques",
-                "It removes the need for testing",
-                "It guarantees every result is correct",
-                "It replaces problem analysis"
-            ],
-            "answer": "It helps select and apply appropriate techniques",
-            "explanation": "Understanding the skill helps apply it appropriately."
-        }
-    ]
-
-    item = dict(templates[index % len(templates)])
-    item["skill"] = skill
-    item["difficulty"] = level + 1
-    return item
+    return selected
 
 
-def get_assessment_questions(role, skills, level, attempt, mode, count=10):
-    """
-    Returns questions from the bank first, then AI.
-    Results are cached for each role, level and attempt.
-    """
-
-    cache_key = (
-        role,
-        tuple(skills),
-        level,
-        attempt,
-        mode,
-        count
+def _make_fallback_mcq(skill, level, number):
+    question_text = (
+        f"Which approach is most appropriate when working with {skill}?"
     )
 
-    @st.cache_data(show_spinner=False)
-    def cached_questions(key):
-        role_name, skill_tuple, difficulty, attempt_no, question_mode, total = key
+    options = [
+        "Apply the relevant concepts and verify the result",
+        "Ignore the problem requirements",
+        "Choose an answer without checking",
+        "Avoid testing the result",
+    ]
 
-        if question_mode == "mcq":
-            bank = _bank_mcqs(list(skill_tuple), difficulty)
-        else:
-            bank = []
-
-        rng = random.Random(
-            _stable_seed(role_name, difficulty, attempt_no, question_mode)
-        )
-
-        rng.shuffle(bank)
-
-        selected = bank[:total]
-
-        if question_mode == "mcq":
-            existing = [q["question"] for q in selected]
-        else:
-            existing = []
-
-        remaining = total - len(selected)
-
-        ai_questions = _gemini_generate(
-            role_name,
-            list(skill_tuple),
-            difficulty,
-            question_mode,
-            remaining,
-            existing
-        ) if remaining > 0 else []
-
-        for question in ai_questions:
-            if question_mode == "mcq":
-                if not all(
-                    key in question
-                    for key in ["skill", "question", "options", "answer"]
-                ):
-                    continue
-
-                if len(question["options"]) != 4:
-                    continue
-
-                if question["answer"] not in question["options"]:
-                    continue
-
-            else:
-                if not question.get("question"):
-                    continue
-
-            question["difficulty"] = difficulty + 1
-            selected.append(question)
-
-        # Local fallback ensures the assessment still works if Gemini fails.
-        if question_mode == "mcq":
-            fallback_index = 0
-
-            while len(selected) < total:
-                skill = skill_tuple[fallback_index % len(skill_tuple)]
-                selected.append(
-                    _make_fallback_mcq(
-                        skill,
-                        difficulty,
-                        fallback_index
-                    )
-                )
-                fallback_index += 1
-
-        else:
-            fallback_index = 0
-
-            while len(selected) < total:
-                skill = skill_tuple[fallback_index % len(skill_tuple)]
-                selected.append({
-                    "skill": skill,
-                    "question": (
-                        f"Explain how you would apply {skill} "
-                        f"to solve a practical problem in the role of {role_name}. "
-                        "Include an example and explain your reasoning."
-                    ),
-                    "difficulty": difficulty + 1
-                })
-                fallback_index += 1
-
-        return selected[:total]
-
-    return cached_questions(cache_key)
+    return {
+        "id": f"fallback_{normalize(skill)}_{level}_{number}",
+        "skill": skill,
+        "question": question_text,
+        "options": options,
+        "answer": options[0],
+        "explanation": (
+            f"A good {skill} workflow involves applying the correct "
+            "concepts and verifying the result."
+        ),
+        "difficulty": level + 1,
+    }
 
 
-def get_initial_written_questions(role, skills, mode, attempt=1):
+def get_assessment_questions(
+    role,
+    skills,
+    level=0,
+    attempt=1,
+    mode="mcq",
+    count=10,
+):
+    mode = str(mode).lower()
+    skills = skills or []
+
+    if mode != "mcq":
+        return get_initial_written_questions(
+            role, skills, mode, attempt
+        )[:count]
+
+    selected_skills = _select_skills(skills, MCQ_BANK)
+
     questions = []
 
-    if mode == "short":
-        for skill in skills:
-            if skill in SHORT_ANSWER_BANK:
-                questions.append({
-                    "skill": skill,
-                    "question": SHORT_ANSWER_BANK[skill]
-                })
+    for skill in selected_skills:
+        bank_questions = MCQ_BANK[skill]
 
-    elif mode == "interview":
-        for question in INTERVIEW_BANK.get(role, []):
-            questions.append({
-                "skill": "Role Knowledge",
-                "question": question
-            })
+        for item in bank_questions:
+            question = dict(item)
+            question["skill"] = skill
+            question["difficulty"] = level + 1
+            question["id"] = (
+                f"{normalize(skill)}_{level}_{attempt}_"
+                f"{len(questions)}"
+            )
+            questions.append(question)
 
-    existing = [item["question"] for item in questions]
+    # Rotate question order between attempts and levels.
+    seed = f"{role}_{level}_{attempt}_{mode}"
+    random.Random(seed).shuffle(questions)
 
-    needed = 5 - len(questions)
+    # Repeat curated questions with different ordering if necessary.
+    if questions:
+        original = list(questions)
+        while len(questions) < count:
+            for item in original:
+                duplicate = dict(item)
+                duplicate["id"] = (
+                    f"{item['id']}_repeat_{len(questions)}"
+                )
+                questions.append(duplicate)
 
-    if needed > 0:
-        ai = _gemini_generate(
-            role,
-            skills,
-            0,
-            mode,
-            needed,
-            existing
+                if len(questions) >= count:
+                    break
+
+    # Unknown skills still receive a visible fallback question.
+    while len(questions) < count:
+        skill = (
+            skills[len(questions) % len(skills)]
+            if skills else "General Knowledge"
+        )
+        questions.append(
+            _make_fallback_mcq(skill, level, len(questions))
         )
 
-        questions.extend(ai)
+    return questions[:count]
 
-    while len(questions) < 5:
-        skill = skills[len(questions) % len(skills)]
 
+def get_initial_written_questions(
+    role,
+    skills,
+    mode="short",
+    attempt=1,
+):
+    mode = str(mode).lower()
+
+    if "interview" in mode:
+        bank = INTERVIEW_BANK
+    else:
+        bank = SHORT_BANK
+
+    selected_skills = _select_skills(skills, bank)
+
+    questions = []
+
+    for skill in selected_skills:
         questions.append({
             "skill": skill,
+            "question": bank[skill],
+            "difficulty": 1,
+        })
+
+    # Ensure exactly five questions.
+    if not questions:
+        questions = [{
+            "skill": "General",
+            "question": "Explain the key concepts related to your target role.",
+            "difficulty": 1,
+        }]
+
+    original = list(questions)
+
+    while len(questions) < 5:
+        item = original[(len(questions) - len(original)) % len(original)]
+        questions.append({
+            "skill": item["skill"],
             "question": (
-                f"Explain the importance of {skill} for a {role}. "
-                "Give an example of how you would use it."
-            )
+                item["question"]
+                + " Give a practical example to support your answer."
+            ),
+            "difficulty": 1,
         })
 
     return questions[:5]
 
 
-def get_level(attempts, mode, role):
+def _attempts_for(history, role, mode):
+    return [
+        item for item in history
+        if item.get("role") == role
+        and item.get("mode") == mode
+    ]
+
+
+def get_level(history, mode, role):
     """
-    Level progression:
-    All three initial assessments must be completed.
-    At least 60% average is required to unlock the next level.
+    Returns the highest unlocked level.
+
+    Initial assessments require MCQ, Short Answer and Mock Interview.
+    Their average score must be at least 60%.
+    Each later level follows the same three-assessment rule.
     """
 
-    initial_modes = {
+    required_modes = [
         "MCQ",
         "Short Answer",
-        "Mock Interview"
-    }
+        "Mock Interview",
+    ]
 
-    completed = {
-        item["mode"]
-        for item in attempts
-        if item["role"] == role
-        and item["mode"] in initial_modes
-    }
+    role_history = [
+        item for item in (history or [])
+        if item.get("role") == role
+    ]
 
-    if not initial_modes.issubset(completed):
+    initial = {}
+
+    for required in required_modes:
+        matching = _attempts_for(role_history, role, required)
+
+        if matching:
+            initial[required] = matching[-1]
+
+    if len(initial) < 3:
         return 0
 
-    level = 1
+    initial_average = sum(
+        float(initial[item].get("score", 0))
+        for item in required_modes
+    ) / 3
 
-    for current_level in range(1, 4):
+    if initial_average < 60:
+        return 0
+
+    unlocked = 1
+
+    for level in range(1, 3):
         level_modes = [
-            item for item in attempts
-            if item["role"] == role
-            and item["mode"].startswith(f"Level {current_level}")
+            f"Level {level} MCQ",
+            f"Level {level} Short Answer",
+            f"Level {level} Mock Interview",
         ]
 
-        if not level_modes:
+        latest = {}
+
+        for required in level_modes:
+            matching = _attempts_for(role_history, role, required)
+
+            if matching:
+                latest[required] = matching[-1]
+
+        if len(latest) < 3:
             break
 
         average = sum(
-            item["score"] for item in level_modes
-        ) / len(level_modes)
+            float(latest[item].get("score", 0))
+            for item in level_modes
+        ) / 3
 
-        if average >= 60:
-            level = min(3, current_level + 1)
-        else:
-            level = current_level
+        if average < 60:
             break
 
-    return level
+        unlocked = level + 1
+
+    return unlocked
 
 
-def get_level_attempt(attempts, role, level):
-    matching = [
-        item for item in attempts
-        if item["role"] == role
-        and item["mode"].startswith(f"Level {level}")
+def get_level_attempt(history, role, level):
+    prefix = f"Level {level}"
+
+    attempts = [
+        item for item in (history or [])
+        if item.get("role") == role
+        and str(item.get("mode", "")).startswith(prefix)
     ]
 
-    return len(matching) + 1
+    return len(attempts) // 3 + 1
+

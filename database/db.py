@@ -1,3 +1,4 @@
+
 import json
 import sqlite3
 import uuid
@@ -35,14 +36,34 @@ def init_db():
                 role TEXT NOT NULL,
                 score REAL NOT NULL,
                 weak_skills TEXT NOT NULL,
-                FOREIGN KEY(student_id) REFERENCES students(student_id)
+                FOREIGN KEY(student_id)
+                    REFERENCES students(student_id)
             )
         """)
 
 
 def save_profile(profile):
-    if not profile.get("student_id"):
-        profile["student_id"] = str(uuid.uuid4())
+    profile = dict(profile)
+
+    student_id = profile.get("student_id")
+
+    # This project currently maintains one active student profile.
+    # Reuse the existing profile ID if the form did not provide one.
+    if not student_id:
+        with get_connection() as conn:
+            row = conn.execute("""
+                SELECT student_id
+                FROM students
+                ORDER BY updated_at DESC
+                LIMIT 1
+            """).fetchone()
+
+        if row:
+            student_id = row["student_id"]
+        else:
+            student_id = str(uuid.uuid4())
+
+    profile["student_id"] = student_id
 
     with get_connection() as conn:
         conn.execute("""
@@ -55,21 +76,22 @@ def save_profile(profile):
                 profile_json = excluded.profile_json,
                 updated_at = excluded.updated_at
         """, (
-            profile["student_id"],
+            student_id,
             profile["name"],
             json.dumps(profile, ensure_ascii=False),
             datetime.now().isoformat(timespec="seconds")
         ))
 
-    return profile["student_id"]
+    return student_id
 
 
 def get_profile(student_id):
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT profile_json FROM students WHERE student_id = ?",
-            (student_id,)
-        ).fetchone()
+        row = conn.execute("""
+            SELECT profile_json
+            FROM students
+            WHERE student_id = ?
+        """, (student_id,)).fetchone()
 
     return json.loads(row["profile_json"]) if row else None
 
@@ -77,7 +99,8 @@ def get_profile(student_id):
 def get_latest_profile():
     with get_connection() as conn:
         row = conn.execute("""
-            SELECT profile_json FROM students
+            SELECT profile_json
+            FROM students
             ORDER BY updated_at DESC
             LIMIT 1
         """).fetchone()

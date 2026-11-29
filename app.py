@@ -124,7 +124,7 @@ def recommend_careers(profile):
 
 
 # ==================================================
-# 4. CORRECTED SKILL GAP ANALYSIS
+# 4. SKILL GAP ANALYSIS
 # ==================================================
 
 def calculate_skill_gaps(profile):
@@ -386,6 +386,21 @@ Candidate responses:
 
 def save_attempt(mode, role_name, score, weak_skills):
 
+    profile = st.session_state.get("student_profile") or {}
+
+    # Always reuse the existing student ID.
+    student_id = profile.get("student_id")
+
+    if not student_id:
+        latest_profile = get_latest_profile() or {}
+        student_id = latest_profile.get("student_id")
+
+    if not student_id:
+        st.error(
+            "Student profile ID is missing. Please save your profile again."
+        )
+        return
+
     attempt = {
         "date": datetime.now().strftime("%d-%m-%Y %H:%M"),
         "mode": mode,
@@ -394,22 +409,21 @@ def save_attempt(mode, role_name, score, weak_skills):
         "weak_skills": weak_skills or [],
     }
 
-    profile = st.session_state.get("student_profile") or {}
+    profile["student_id"] = student_id
 
-    existing = set(
-        profile.get("assessment_weak_skills", []) or []
+    # Keep the latest assessment weaknesses for current skill analysis.
+    # Individual historical attempts remain stored in SQLite.
+    profile["assessment_weak_skills"] = sorted(
+        set(weak_skills or [])
     )
 
-    existing.update(weak_skills or [])
+    saved_id = save_profile(profile)
 
-    profile["assessment_weak_skills"] = sorted(existing)
+    profile["student_id"] = saved_id
+
+    save_assessment(saved_id, attempt)
 
     st.session_state["student_profile"] = profile
-
-    save_profile(profile)
-
-    if profile.get("student_id"):
-        save_assessment(profile["student_id"], attempt)
 
 
 def display_written_result(result):
@@ -480,12 +494,15 @@ def get_cached_initial_written_questions(role_name, skills, mode):
     cache_key = f"initial_questions_{mode}_{role_name}"
 
     if cache_key not in st.session_state:
-        st.session_state[cache_key] = get_initial_written_questions(
+
+        questions = get_initial_written_questions(
             role_name,
             skills,
             mode,
             attempt=1,
         )
+
+        st.session_state[cache_key] = questions or []
 
     return st.session_state[cache_key]
 
@@ -500,19 +517,37 @@ def get_attempt_history(profile):
     return get_assessments(student_id) or []
 
 
+# ==================================================
+# 8. QUESTION FETCHING
+# ==================================================
+
 def assessment_questions_for(
     role_name, skills, level, attempt, mode, count
 ):
 
-    return get_assessment_questions(
-        role=role_name,
-        skills=skills,
-        level=level,
-        attempt=attempt,
-        mode=mode,
-        count=count,
-    )
+    try:
+        questions = get_assessment_questions(
+            role=role_name,
+            skills=skills,
+            level=level,
+            attempt=attempt,
+            mode=mode,
+            count=count,
+        )
 
+        if not questions:
+            return []
+
+        return questions
+
+    except Exception as error:
+        st.error(f"Could not load {mode} questions: {error}")
+        return []
+
+
+# ==================================================
+# 9. MCQ ASSESSMENT RENDERING
+# ==================================================
 
 def render_mcq_assessment(
     role_name, skills, level, attempt, mode_label
@@ -526,6 +561,13 @@ def render_mcq_assessment(
         "mcq",
         10,
     )
+
+    if not questions:
+        st.warning(
+            "No MCQ questions were returned by the assessment engine. "
+            "Check AI_engine/question_bank.py and assessment_engine.py."
+        )
+        return
 
     st.caption(
         f"{len(questions)} role-relevant MCQs | "
@@ -551,6 +593,10 @@ def render_mcq_assessment(
             )
 
             options = question.get("options", [])
+
+            if not options:
+                st.error(f"Question {number} has no answer options.")
+                return
 
             answer = st.radio(
                 "Choose your answer",
@@ -599,7 +645,12 @@ def render_mcq_assessment(
                     skill_results[skill]["correct"] += 1
 
             total = len(questions)
-            score = round(correct / total * 100) if total else 0
+
+            if total == 0:
+                st.error("No questions available to score.")
+                return
+
+            score = round(correct / total * 100)
 
             weak_skills = [
                 skill
@@ -693,6 +744,10 @@ def render_mcq_assessment(
                 st.error("Incorrect")
 
 
+# ==================================================
+# 10. WRITTEN ASSESSMENT RENDERING
+# ==================================================
+
 def render_written_assessment(
     role_name,
     skills,
@@ -711,6 +766,13 @@ def render_written_assessment(
         5,
     )
 
+    if not questions_data:
+        st.warning(
+            "No written questions are available for this assessment. "
+            "Check the question bank."
+        )
+        return
+
     questions = [
         item["question"] for item in questions_data
     ]
@@ -724,7 +786,8 @@ def render_written_assessment(
     )
 
     st.caption(
-        f"5 questions | {LEVEL_NAMES.get(level, f'Level {level}')} | "
+        f"{len(questions_data)} questions | "
+        f"{LEVEL_NAMES.get(level, f'Level {level}')} | "
         "One Gemini evaluation request after submission"
     )
 
@@ -766,7 +829,7 @@ def render_written_assessment(
     if submitted:
 
         if any(not answer.strip() for answer in answers):
-            st.warning("Please answer all five questions.")
+            st.warning("Please answer all questions.")
 
         else:
 
@@ -804,7 +867,7 @@ def render_written_assessment(
 
 
 # ==================================================
-# 8. SESSION STATE
+# 11. SESSION STATE
 # ==================================================
 
 if "student_profile" not in st.session_state:
@@ -815,7 +878,7 @@ if "practice_attempts" not in st.session_state:
 
 
 # ==================================================
-# 9. PROFILE ONBOARDING
+# 12. PROFILE ONBOARDING
 # ==================================================
 
 st.header("👤 Student Profile")
@@ -1007,9 +1070,7 @@ with st.expander(
             min(40, max(1, previous_hours)),
         )
 
-        timeline_options = [
-            4, 8, 12, 16, 24, 36, 52
-        ]
+        timeline_options = [4, 8, 12, 16, 24, 36, 52]
 
         previous_timeline = previous_profile.get(
             "target_timeline_weeks",
@@ -1075,8 +1136,11 @@ with st.expander(
 
         else:
 
+            # Preserve the same ID when editing an existing profile.
             old_profile = (
-                st.session_state.get("student_profile") or {}
+                st.session_state.get("student_profile")
+                or get_latest_profile()
+                or {}
             )
 
             profile_data = {
@@ -1096,13 +1160,18 @@ with st.expander(
                 "target_timeline_weeks": timeline,
                 "learning_preferences": preferences,
                 "constraints": constraints,
+
+                # Preserve the latest assessment weaknesses.
                 "assessment_weak_skills": old_profile.get(
                     "assessment_weak_skills",
                     [],
                 ),
             }
 
-            save_profile(profile_data)
+            # save_profile returns the existing or new student ID.
+            saved_id = save_profile(profile_data)
+
+            profile_data["student_id"] = saved_id
 
             st.session_state["student_profile"] = profile_data
 
@@ -1111,7 +1180,7 @@ with st.expander(
 
 
 # ==================================================
-# 10. MAIN APPLICATION — FIVE SECTIONS
+# 13. MAIN APPLICATION — FIVE SECTIONS
 # ==================================================
 
 profile = st.session_state.get("student_profile")
@@ -1141,7 +1210,7 @@ if profile:
     ])
 
     # ==================================================
-    # 10.1 DASHBOARD
+    # 13.1 DASHBOARD
     # ==================================================
 
     with tabs[0]:
@@ -1237,7 +1306,7 @@ if profile:
 
 
     # ==================================================
-    # 10.2 SKILL GAP ANALYSIS
+    # 13.2 SKILL GAP ANALYSIS
     # ==================================================
 
     with tabs[1]:
@@ -1286,27 +1355,22 @@ if profile:
                 )
 
             if item["status"] == "Needs practice":
-
                 st.warning(item["assessment_note"])
 
             elif item["status"] == "Assessment mismatch":
-
                 st.warning(item["assessment_note"])
 
             elif item["status"] == "Skill gap":
-
                 st.info(
                     f"Improve by approximately {item['gap']} level(s)."
                 )
 
             elif item["status"] == "Requirement met":
-
                 st.success(
                     "Your reported proficiency meets the initial requirement."
                 )
 
             else:
-
                 st.caption(
                     "Current proficiency has not been reported."
                 )
@@ -1315,7 +1379,7 @@ if profile:
 
 
     # ==================================================
-    # 10.3 PERSONALISED ROADMAP
+    # 13.3 PERSONALISED ROADMAP
     # ==================================================
 
     with tabs[2]:
@@ -1381,7 +1445,7 @@ if profile:
 
 
     # ==================================================
-    # 10.4 PRACTICE ARENA
+    # 13.4 PRACTICE ARENA
     # ==================================================
 
     with tabs[3]:
@@ -1446,13 +1510,11 @@ if profile:
 
             st.write(f"**Assessment Role:** {role}")
 
-            initial_attempt = 1
-
             render_mcq_assessment(
                 role,
                 role_skills,
                 0,
-                initial_attempt,
+                1,
                 "MCQ",
             )
 
@@ -1470,90 +1532,100 @@ if profile:
                 "short",
             )
 
-            questions = [
-                item["question"]
-                for item in questions_data
-            ]
+            if not questions_data:
 
-            result_key = f"initial_short_result_{role}"
-
-            with st.form(f"initial_short_form_{role}"):
-
-                answers = []
-
-                for number, item in enumerate(
-                    questions_data,
-                    start=1,
-                ):
-
-                    st.markdown(
-                        f"**Q{number}. {item['question']}**"
-                    )
-
-                    st.caption(
-                        f"Skill: {item.get('skill', 'General')}"
-                    )
-
-                    answers.append(
-                        st.text_area(
-                            "Your answer",
-                            height=160,
-                            key=f"initial_short_{role}_{number}",
-                        )
-                    )
-
-                    st.divider()
-
-                submitted = st.form_submit_button(
-                    "Submit Short Answers",
-                    type="primary",
-                    use_container_width=True,
+                st.warning(
+                    "No initial short-answer questions were returned. "
+                    "Check get_initial_written_questions() in "
+                    "assessment_engine.py."
                 )
 
-            if submitted:
+            else:
 
-                if any(not answer.strip() for answer in answers):
+                questions = [
+                    item["question"]
+                    for item in questions_data
+                ]
 
-                    st.warning(
-                        "Please answer all five questions."
-                    )
+                result_key = f"initial_short_result_{role}"
 
-                else:
+                with st.form(f"initial_short_form_{role}"):
 
-                    with st.spinner(
-                        "Gemini is evaluating your answers..."
+                    answers = []
+
+                    for number, item in enumerate(
+                        questions_data,
+                        start=1,
                     ):
 
-                        try:
+                        st.markdown(
+                            f"**Q{number}. {item['question']}**"
+                        )
 
-                            result = evaluate_written_answers(
-                                "Initial Short Answer",
-                                role,
-                                questions,
-                                answers,
+                        st.caption(
+                            f"Skill: {item.get('skill', 'General')}"
+                        )
+
+                        answers.append(
+                            st.text_area(
+                                "Your answer",
+                                height=160,
+                                key=f"initial_short_{role}_{number}",
                             )
+                        )
 
-                            save_attempt(
-                                "Short Answer",
-                                role,
-                                round(result["average_score"] * 10),
-                                result.get("weak_areas", []),
-                            )
+                        st.divider()
 
-                            st.session_state[result_key] = result
-                            st.rerun()
+                    submitted = st.form_submit_button(
+                        "Submit Short Answers",
+                        type="primary",
+                        use_container_width=True,
+                    )
 
-                        except Exception as error:
+                if submitted:
 
-                            st.error(
-                                f"Evaluation failed: {error}"
-                            )
+                    if any(not answer.strip() for answer in answers):
 
-            if result_key in st.session_state:
+                        st.warning(
+                            "Please answer all questions."
+                        )
 
-                display_written_result(
-                    st.session_state[result_key]
-                )
+                    else:
+
+                        with st.spinner(
+                            "Gemini is evaluating your answers..."
+                        ):
+
+                            try:
+
+                                result = evaluate_written_answers(
+                                    "Initial Short Answer",
+                                    role,
+                                    questions,
+                                    answers,
+                                )
+
+                                save_attempt(
+                                    "Short Answer",
+                                    role,
+                                    round(result["average_score"] * 10),
+                                    result.get("weak_areas", []),
+                                )
+
+                                st.session_state[result_key] = result
+                                st.rerun()
+
+                            except Exception as error:
+
+                                st.error(
+                                    f"Evaluation failed: {error}"
+                                )
+
+                if result_key in st.session_state:
+
+                    display_written_result(
+                        st.session_state[result_key]
+                    )
 
         # ----------------------------------------------
         # INITIAL MOCK INTERVIEW
@@ -1569,90 +1641,100 @@ if profile:
                 "interview",
             )
 
-            interview_questions = [
-                item["question"]
-                for item in interview_data
-            ]
+            if not interview_data:
 
-            result_key = f"initial_interview_result_{role}"
-
-            with st.form(f"initial_interview_form_{role}"):
-
-                answers = []
-
-                for number, item in enumerate(
-                    interview_data,
-                    start=1,
-                ):
-
-                    st.markdown(
-                        f"**Question {number}: {item['question']}**"
-                    )
-
-                    st.caption(
-                        f"Skill: {item.get('skill', 'Role Knowledge')}"
-                    )
-
-                    answers.append(
-                        st.text_area(
-                            "Your response",
-                            height=180,
-                            key=f"initial_interview_{role}_{number}",
-                        )
-                    )
-
-                    st.divider()
-
-                submitted = st.form_submit_button(
-                    "Finish Interview and Get Feedback",
-                    type="primary",
-                    use_container_width=True,
+                st.warning(
+                    "No initial mock-interview questions were returned. "
+                    "Check get_initial_written_questions() in "
+                    "assessment_engine.py."
                 )
 
-            if submitted:
+            else:
 
-                if any(not answer.strip() for answer in answers):
+                interview_questions = [
+                    item["question"]
+                    for item in interview_data
+                ]
 
-                    st.warning(
-                        "Please answer all five questions."
-                    )
+                result_key = f"initial_interview_result_{role}"
 
-                else:
+                with st.form(f"initial_interview_form_{role}"):
 
-                    with st.spinner(
-                        "Your interviewer is reviewing your answers..."
+                    answers = []
+
+                    for number, item in enumerate(
+                        interview_data,
+                        start=1,
                     ):
 
-                        try:
+                        st.markdown(
+                            f"**Question {number}: {item['question']}**"
+                        )
 
-                            result = evaluate_written_answers(
-                                "Initial Mock Interview",
-                                role,
-                                interview_questions,
-                                answers,
+                        st.caption(
+                            f"Skill: {item.get('skill', 'Role Knowledge')}"
+                        )
+
+                        answers.append(
+                            st.text_area(
+                                "Your response",
+                                height=180,
+                                key=f"initial_interview_{role}_{number}",
                             )
+                        )
 
-                            save_attempt(
-                                "Mock Interview",
-                                role,
-                                round(result["average_score"] * 10),
-                                result.get("weak_areas", []),
-                            )
+                        st.divider()
 
-                            st.session_state[result_key] = result
-                            st.rerun()
+                    submitted = st.form_submit_button(
+                        "Finish Interview and Get Feedback",
+                        type="primary",
+                        use_container_width=True,
+                    )
 
-                        except Exception as error:
+                if submitted:
 
-                            st.error(
-                                f"Interview evaluation failed: {error}"
-                            )
+                    if any(not answer.strip() for answer in answers):
 
-            if result_key in st.session_state:
+                        st.warning(
+                            "Please answer all questions."
+                        )
 
-                display_written_result(
-                    st.session_state[result_key]
-                )
+                    else:
+
+                        with st.spinner(
+                            "Your interviewer is reviewing your answers..."
+                        ):
+
+                            try:
+
+                                result = evaluate_written_answers(
+                                    "Initial Mock Interview",
+                                    role,
+                                    interview_questions,
+                                    answers,
+                                )
+
+                                save_attempt(
+                                    "Mock Interview",
+                                    role,
+                                    round(result["average_score"] * 10),
+                                    result.get("weak_areas", []),
+                                )
+
+                                st.session_state[result_key] = result
+                                st.rerun()
+
+                            except Exception as error:
+
+                                st.error(
+                                    f"Interview evaluation failed: {error}"
+                                )
+
+                if result_key in st.session_state:
+
+                    display_written_result(
+                        st.session_state[result_key]
+                    )
 
         # ----------------------------------------------
         # PROGRESSIVE LEVEL ASSESSMENTS
@@ -1738,15 +1820,13 @@ if profile:
                     )
 
                 st.caption(
-                    "Level questions are generated from the role's "
-                    "required skills. The assessment engine uses its "
-                    "question bank, Gemini generation when available, "
-                    "and local fallback questions if generation is unavailable."
+                    "Level questions are loaded through the assessment "
+                    "engine and its question bank."
                 )
 
 
     # ==================================================
-    # 10.5 PROGRESS TRACKING
+    # 13.5 PROGRESS TRACKING
     # ==================================================
 
     with tabs[4]:
@@ -1865,7 +1945,7 @@ else:
 
 
 # ==================================================
-# 11. FOOTER
+# 14. FOOTER
 # ==================================================
 
 st.divider()
