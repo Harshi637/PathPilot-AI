@@ -1606,28 +1606,63 @@ if profile:
                 CAREER_REQUIREMENTS.get(role, {}).keys()
             )
 
+            # Select up to 5 questions for the selected role.
             short_questions = [
-                (skill, SHORT_ANSWER_BANK[skill])
-                for skill in role_skills
-                if skill in SHORT_ANSWER_BANK
-            ][:3]
-
-            if not short_questions:
-
-                details = get_role_details(role)
-
-                short_questions = [
-                    (
+                (
+                    skill,
+                    SHORT_ANSWER_BANK.get(
                         skill,
-                        f"Explain the fundamentals of {skill} and describe "
-                        f"how it is used in the field of {role}."
+                        f"Explain the fundamentals of {skill}. "
+                        f"Describe its applications and importance "
+                        f"for a {role}."
                     )
-                    for skill in role_skills[:3]
-                ]
+                )
+                for skill in role_skills
+            ][:5]
+
+            # Add general questions if the role has fewer than 5 skills.
+            extra_questions = [
+                (
+                    "Problem Solving",
+                    f"Describe how you would solve a challenging "
+                    f"problem related to the role of {role}."
+                ),
+                (
+                    "Practical Application",
+                    f"Give a practical example of how a {role} "
+                    f"uses technical knowledge to solve a real-world problem."
+                ),
+                (
+                    "Project Understanding",
+                    f"Describe a project you would build to demonstrate "
+                    f"your skills as a {role}."
+                ),
+                (
+                    "Industry Knowledge",
+                    f"What important technologies and skills should "
+                    f"a beginner learn to become a {role}?"
+                ),
+                (
+                    "Learning Approach",
+                    f"How would you approach learning an unfamiliar "
+                    f"technology required for a {role}?"
+                )
+            ]
+
+            for item in extra_questions:
+                if len(short_questions) >= 5:
+                    break
+
+                short_questions.append(item)
 
             st.write(
                 "Answer the following questions in your own words. "
-                "Try to explain concepts clearly and include examples."
+                "Explain concepts clearly and include examples."
+            )
+
+            st.caption(
+                "You will answer 5 questions. Gemini evaluates all "
+                "your answers together in one API request."
             )
 
             if not short_questions:
@@ -1653,8 +1688,8 @@ if profile:
 
                         answer = st.text_area(
                             "Your answer",
-                            height=120,
-                            key=f"short_{number}"
+                            height=180,
+                            key=f"short_{role}_{number}"
                         )
 
                         short_answers.append(answer)
@@ -1734,17 +1769,45 @@ if profile:
 
             st.write(f"**Interview Role:** {role}")
 
-            interview_questions = INTERVIEW_BANK.get(role, [])
+            # Start with existing role-specific questions.
+            interview_questions = INTERVIEW_BANK.get(
+                role, []
+            ).copy()
 
-            if not interview_questions:
+            role_skills = list(
+                CAREER_REQUIREMENTS.get(role, {}).keys()
+            )
 
-                details = get_role_details(role)
+            # Add questions based on required role skills.
+            for skill in role_skills:
 
-                interview_questions = [
-                    f"Explain your understanding of {skill} and its importance "
-                    f"in the role of {role}."
-                    for skill in details.get("skills", [])[:4]
-                ]
+                if len(interview_questions) >= 5:
+                    break
+
+                interview_questions.append(
+                    f"Explain your knowledge of {skill}. "
+                    f"How would you apply it in a real-world "
+                    f"{role} project?"
+                )
+
+            # Add general interview questions if needed.
+            extra_interview_questions = [
+                f"Describe a challenging problem you might face "
+                f"as a {role} and how you would solve it.",
+
+                f"What would you do if you were assigned a task "
+                f"involving an unfamiliar technology in your role "
+                f"as a {role}?"
+            ]
+
+            for question in extra_interview_questions:
+
+                if len(interview_questions) >= 5:
+                    break
+
+                interview_questions.append(question)
+
+            interview_questions = interview_questions[:5]
 
             st.write(
                 "Answer as if you are speaking to an interviewer. "
@@ -1752,7 +1815,7 @@ if profile:
             )
 
             st.caption(
-                "This is a text-based mock interview. "
+                "This is a text-based mock interview with 5 questions. "
                 "Voice and video interviews are not included yet."
             )
 
@@ -1773,8 +1836,8 @@ if profile:
 
                         answer = st.text_area(
                             "Your response",
-                            height=130,
-                            key=f"interview_{number}"
+                            height=200,
+                            key=f"interview_{role}_{number}"
                         )
 
                         interview_answers.append(answer)
