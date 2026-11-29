@@ -1,6 +1,115 @@
 
 import streamlit as st
 
+# ==========================================
+# 1. CAREER REQUIREMENTS
+# ==========================================
+
+CAREER_REQUIREMENTS = {
+    "AI/ML Engineer": {
+        "Python": 4,
+        "Statistics": 4,
+        "Linear Algebra": 3,
+        "NumPy": 4,
+        "Pandas": 4,
+        "SQL": 3,
+        "Machine Learning": 4,
+        "Deep Learning": 3,
+        "Generative AI": 3,
+        "Git": 3,
+        "Model Deployment": 3
+    },
+
+    "Generative AI Engineer": {
+        "Python": 4,
+        "Generative AI": 4,
+        "Machine Learning": 3,
+        "Deep Learning": 3,
+        "SQL": 3,
+        "Git": 3,
+        "Model Deployment": 4
+    },
+
+    "Data Scientist": {
+        "Python": 4,
+        "Statistics": 4,
+        "Linear Algebra": 3,
+        "NumPy": 4,
+        "Pandas": 4,
+        "SQL": 4,
+        "Machine Learning": 4,
+        "Data Visualization": 3
+    },
+
+    "Software Developer": {
+        "Python": 3,
+        "C / C++": 3,
+        "Java": 3,
+        "SQL": 3,
+        "Git": 3
+    }
+}
+
+
+# ==========================================
+# 2. SKILL GAP CALCULATION
+# ==========================================
+
+def calculate_skill_gaps(profile):
+
+    role = profile["target_role"]
+
+    if profile["career_undecided"]:
+        return None
+
+    requirements = CAREER_REQUIREMENTS.get(role)
+
+    if not requirements:
+        return None
+
+    current_skills = profile["current_skills"]
+
+    gaps = []
+
+    for skill, target in requirements.items():
+
+        reported = skill in current_skills
+
+        current = current_skills.get(skill)
+
+        gap = max(0, target - current) if reported else None
+
+        if not reported:
+            status = "Not reported"
+        elif gap > 0:
+            status = "Needs improvement"
+        else:
+            status = "Target reached"
+
+        gaps.append({
+            "skill": skill,
+            "current_level": current,
+            "target_level": target,
+            "gap": gap,
+            "status": status
+        })
+
+    # Skills with known gaps first.
+    # Unreported skills appear after reported skills.
+    gaps.sort(
+        key=lambda x: (
+            x["gap"] is None,
+            -(x["gap"] if x["gap"] is not None else 0)
+        )
+    )
+
+    return gaps
+
+
+# ==========================================
+# 3. STREAMLIT CONFIGURATION
+# ==========================================
+
 st.set_page_config(
     page_title="PathPilot AI",
     page_icon="🎯",
@@ -8,7 +117,10 @@ st.set_page_config(
 )
 
 st.title("🎯 PathPilot AI")
-st.subheader("Discover your path. Bridge your gaps. Build your future.")
+
+st.subheader(
+    "Discover your path. Bridge your gaps. Build your future."
+)
 
 st.write(
     "Let's understand your background and career goals "
@@ -16,6 +128,11 @@ st.write(
 )
 
 st.divider()
+
+
+# ==========================================
+# 4. STUDENT ONBOARDING FORM
+# ==========================================
 
 with st.form("student_profile_form"):
 
@@ -117,6 +234,7 @@ with st.form("student_profile_form"):
     }
 
     for skill in selected_skills:
+
         skill_levels[skill] = st.select_slider(
             f"{skill} familiarity",
             options=list(level_options.keys()),
@@ -181,6 +299,10 @@ with st.form("student_profile_form"):
     )
 
 
+# ==========================================
+# 5. PROFILE CREATION AND VALIDATION
+# ==========================================
+
 if submitted:
 
     if not name.strip():
@@ -192,6 +314,9 @@ if submitted:
     elif not interests:
         st.error("Please select at least one career interest.")
 
+    elif target_role == "Other" and not custom_role.strip():
+        st.error("Please enter your target role.")
+
     else:
 
         profile = {
@@ -200,21 +325,27 @@ if submitted:
             "branch": branch.strip(),
             "year": year,
             "interests": interests,
+
             "target_role": (
                 custom_role.strip()
                 if target_role == "Other"
                 else target_role
             ),
+
             "career_undecided": target_role == "Not sure yet",
+
             "current_skills": {
                 skill: level_options[level]
                 for skill, level in skill_levels.items()
             },
+
             "experience": experience,
             "projects": projects,
             "certifications": certifications,
+
             "learning_hours_per_week": hours_per_week,
             "target_timeline_weeks": timeline,
+
             "learning_preference": learning_preference,
             "constraints": constraints
         }
@@ -223,6 +354,58 @@ if submitted:
 
         st.success("Your profile has been created!")
 
+        # ----------------------------------
+        # PROFILE PREVIEW
+        # ----------------------------------
+
         st.subheader("Profile Preview")
 
         st.json(profile)
+
+        # ----------------------------------
+        # SKILL GAP ANALYSIS
+        # ----------------------------------
+
+        skill_gaps = calculate_skill_gaps(profile)
+
+        if skill_gaps is None:
+
+            st.info(
+                "Career-specific skill analysis is not available "
+                "for the selected role yet. Career discovery "
+                "can help identify suitable roles."
+            )
+
+        else:
+
+            st.subheader("Your Initial Skill Gap Analysis")
+
+            st.caption(
+                "Skill levels shown here are self-reported. "
+                "Practice assessments will help validate them."
+            )
+
+            for item in skill_gaps:
+
+                st.write(
+                    f"**{item['skill']}** — {item['status']}"
+                )
+
+                if item["current_level"] is None:
+
+                    st.caption(
+                        f"Self-assessment not provided | "
+                        f"Target: {item['target_level']}/5"
+                    )
+
+                else:
+
+                    st.progress(
+                        item["current_level"] / 5
+                    )
+
+                    st.caption(
+                        f"Self-reported: {item['current_level']}/5 | "
+                        f"Target: {item['target_level']}/5 | "
+                        f"Gap: {item['gap']}"
+                    )
