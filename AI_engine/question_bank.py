@@ -523,3 +523,29 @@ INTERVIEW_BANK = {
     "Data Visualization": "How would you present a complex dataset to a non-technical audience?",
 }
 
+
+# ==================================================
+# WRITTEN QUESTION VARIATIONS
+# ==================================================
+
+# Each skill gets three different prompts.
+# The original curated question remains the first one.
+
+SHORT_VARIANTS = {
+    skill: [
+        prompt,
+        f"How would you apply {skill} to solve a practical problem in a project? Describe the steps you would take.",
+        f"What is one common mistake or challenge when working with {skill}, and how would you identify and prevent it?",
+    ]
+    for skill, prompt in SHORT_BANK.items()
+}
+
+
+INTERVIEW_VARIANTS = {
+    skill: [
+        prompt,
+        f"Imagine a project using {skill} is not producing the expected result. How would you investigate the problem and explain your approach to your team?",
+        f"Tell me about a decision you would make when using {skill}. What alternatives would you consider, and how would you justify your choice?",
+    ]
+    for skill, prompt in INTERVIEW_BANK.items()
+}

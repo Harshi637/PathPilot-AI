@@ -16,6 +16,7 @@ from database.db import (
     save_assessment,
     get_assessments,
     get_latest_profile,
+    get_seen_question_ids,
 )
 
 from AI_engine.career_data import (
@@ -31,6 +32,7 @@ from AI_engine.assessment_engine import (
     get_level,
     get_level_attempt,
     LEVEL_NAMES,
+    get_last_ai_error,
 )
 
 
@@ -44,11 +46,116 @@ st.set_page_config(
     layout="wide",
 )
 
+
+# ==================================================
+# PATHPILOT AI - GLOBAL UI THEME
+# ==================================================
+
+
+# ==================================================
+# PATHPILOT AI - FORM INPUT VISIBILITY FIX
+# ==================================================
+
+st.markdown("""
+<style>
+
+/* Text areas */
+.stTextArea textarea,
+[data-baseweb="textarea"] textarea {
+    background-color: #FFFFFF !important;
+    color: #1E293B !important;
+    -webkit-text-fill-color: #1E293B !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 10px !important;
+    caret-color: #2563EB !important;
+}
+
+/* Text inputs */
+.stTextInput input,
+[data-baseweb="input"] input,
+.stNumberInput input,
+.stDateInput input,
+.stTimeInput input {
+    background-color: #FFFFFF !important;
+    color: #1E293B !important;
+    -webkit-text-fill-color: #1E293B !important;
+    border: 1px solid #CBD5E1 !important;
+    caret-color: #2563EB !important;
+}
+
+/* Placeholder text */
+.stTextArea textarea::placeholder,
+.stTextInput input::placeholder,
+[data-baseweb="textarea"] textarea::placeholder,
+[data-baseweb="input"] input::placeholder {
+    color: #94A3B8 !important;
+    -webkit-text-fill-color: #94A3B8 !important;
+    opacity: 1 !important;
+}
+
+/* Select boxes */
+[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #1E293B !important;
+    border-color: #CBD5E1 !important;
+}
+
+[data-baseweb="select"] input {
+    color: #1E293B !important;
+    -webkit-text-fill-color: #1E293B !important;
+}
+
+/* Form labels */
+.stTextArea label,
+.stTextInput label,
+.stSelectbox label,
+.stNumberInput label,
+.stSlider label,
+.stMultiSelect label {
+    color: #334155 !important;
+    font-weight: 600 !important;
+}
+
+/* Text inside form fields */
+.stTextArea,
+.stTextInput,
+.stNumberInput {
+    color: #1E293B !important;
+}
+
+/* Focus state */
+.stTextArea textarea:focus,
+.stTextInput input:focus {
+    border-color: #2563EB !important;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12) !important;
+}
+
+/* Alerts */
+[data-testid="stAlert"] {
+    background-color: #EFF6FF !important;
+    border: 1px solid #BFDBFE !important;
+    border-radius: 12px !important;
+}
+
+[data-testid="stAlert"] p,
+[data-testid="stAlert"] span,
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] * {
+    color: #1E3A8A !important;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
 init_db()
 
-st.title("🧭 PathPilot AI")
-st.caption("Discover your path. Bridge your gaps. Build your future.")
-
+st.markdown("""
+<div style="background:linear-gradient(120deg,#172554,#2563EB);padding:30px 34px;border-radius:18px;margin-bottom:25px;">
+<div style="color:#BFDBFE;font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">YOUR CAREER COMPANION</div>
+<div style="color:white;font-size:36px;font-weight:800;margin-top:12px;line-height:1.3;">🧭 PathPilot AI</div>
+<div style="color:#DBEAFE;font-size:16px;margin-top:8px;">Discover your path. Bridge your gaps. Build your future.</div>
+</div>
+""", unsafe_allow_html=True)
 
 # ==================================================
 # 2. DYNAMIC CAREER DATABASE
@@ -352,7 +459,7 @@ Candidate responses:
     client = genai.Client(api_key=api_key)
 
     response = client.models.generate_content(
-        model="gemini-3.8-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
         config={"response_mime_type": "application/json"},
     )
@@ -384,11 +491,9 @@ Candidate responses:
 # 7. ASSESSMENT / PROGRESS HELPERS
 # ==================================================
 
-def save_attempt(mode, role_name, score, weak_skills):
+def save_attempt(mode, role_name, score, weak_skills, questions=None, level=0, question_mode=None):
 
     profile = st.session_state.get("student_profile") or {}
-
-    # Always reuse the existing student ID.
     student_id = profile.get("student_id")
 
     if not student_id:
@@ -396,34 +501,36 @@ def save_attempt(mode, role_name, score, weak_skills):
         student_id = latest_profile.get("student_id")
 
     if not student_id:
-        st.error(
-            "Student profile ID is missing. Please save your profile again."
-        )
+        st.error("Student profile ID is missing. Please save your profile again.")
         return
 
     attempt = {
         "date": datetime.now().strftime("%d-%m-%Y %H:%M"),
         "mode": mode,
+        "question_mode": question_mode or mode,
         "role": role_name,
         "score": score,
         "weak_skills": weak_skills or [],
     }
 
     profile["student_id"] = student_id
-
-    # Keep the latest assessment weaknesses for current skill analysis.
-    # Individual historical attempts remain stored in SQLite.
-    profile["assessment_weak_skills"] = sorted(
-        set(weak_skills or [])
-    )
-
+    profile["assessment_weak_skills"] = sorted(set(weak_skills or []))
     saved_id = save_profile(profile)
-
     profile["student_id"] = saved_id
 
-    save_assessment(saved_id, attempt)
-
+    # Store both the assessment result and the exact questions attempted.
+    save_assessment(saved_id, attempt, questions=questions or [], level=level)
     st.session_state["student_profile"] = profile
+
+    if int(level) > 0:
+        track_key = question_mode or mode
+        if "interview" in str(track_key).lower():
+            track_key = "interview"
+        elif "short" in str(track_key).lower():
+            track_key = "short"
+        else:
+            track_key = "mcq"
+        st.session_state[f"active_level_{role_name}_{track_key}"] = None
 
 
 def display_written_result(result):
@@ -489,43 +596,119 @@ def get_role_skills(role_name):
     return list(CAREER_REQUIREMENTS.get(role_name, {}).keys())
 
 
+@st.cache_data(show_spinner=False, ttl=3600)
+def generate_assessment_questions_cached(role, skills, level, mode, count, seen_questions):
+    """One Gemini request per unique assessment specification; cached across reruns."""
+    api_key = get_gemini_api_key()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is missing. Check .streamlit/secrets.toml.")
+    if genai is None:
+        raise RuntimeError("The google-genai package is not installed in this environment.")
+
+    difficulty = {
+        0: "fundamental concepts and beginner understanding",
+        1: "basic application and practical understanding",
+        2: "intermediate problem-solving and realistic scenarios",
+        3: "advanced debugging, design decisions, and complex real-world scenarios",
+    }.get(int(level), "role-relevant technical concepts")
+
+    if mode == "mcq":
+        format_instructions = "Return a JSON array. Every item must have: question, options (exactly four strings), answer (must exactly match one option), explanation, skill, difficulty (integer 0-3)."
+    else:
+        format_instructions = "Return a JSON array. Every item must have: question, skill, difficulty (integer 0-3). Questions must be open-ended and suitable for a written response."
+
+    prompt = f"""You are creating original assessment questions for a career-learning platform.
+Target role: {role}
+Relevant skills: {', '.join(skills)}
+Assessment type: {mode}
+Level: {level} ({difficulty})
+Generate exactly {count} NEW, distinct questions. Keep every question tightly relevant to the target role and listed skills.
+Do not repeat or lightly rephrase any question in the exclusion list.
+For higher levels, increase reasoning and practical complexity; do not merely use longer wording.
+{format_instructions}
+Excluded previous questions:
+{json.dumps(list(seen_questions), ensure_ascii=False)}
+Return only valid JSON. No markdown fences or extra text."""
+
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=prompt,
+        config={"response_mime_type": "application/json"},
+    )
+    raw = json.loads(response.text)
+    if isinstance(raw, dict):
+        raw = raw.get("questions", [])
+    return raw if isinstance(raw, list) else []
+
+
 def get_cached_initial_written_questions(role_name, skills, mode):
-
     cache_key = f"initial_questions_{mode}_{role_name}"
-
     if cache_key not in st.session_state:
-
-        questions = get_initial_written_questions(
-            role_name,
-            skills,
-            mode,
-            attempt=1,
+        st.session_state[cache_key] = assessment_questions_for(
+            role_name, skills, 0, 1, mode, 5
         )
-
-        st.session_state[cache_key] = questions or []
-
     return st.session_state[cache_key]
 
 
 def get_attempt_history(profile):
-
     student_id = profile.get("student_id")
-
     if not student_id:
         return []
-
     return get_assessments(student_id) or []
+
+
+def get_latest_track_attempt(history, role_name, mode_name):
+    matches = [
+        item for item in (history or [])
+        if item.get("role") == role_name and item.get("mode") == mode_name
+    ]
+    return matches[-1] if matches else None
+
+
+def show_completed_track(history, role_name, mode_name):
+    """Show saved result instead of trying to load already-used questions."""
+    attempt = get_latest_track_attempt(history, role_name, mode_name)
+    if not attempt:
+        return False
+    st.success(f"{mode_name} initial assessment completed.")
+    c1, c2 = st.columns(2)
+    c1.metric("Last Score", f"{attempt.get('score', 0):g}%")
+    c2.metric("Attempt Date", attempt.get("date", "—"))
+    weak = attempt.get("weak_skills", []) or []
+    if weak:
+        st.write("**Skills to improve:** " + ", ".join(weak))
+    else:
+        st.write("No weak skills recorded for this attempt.")
+    st.caption("Your completed assessment is saved. You do not need to retake it here.")
+    return True
 
 
 # ==================================================
 # 8. QUESTION FETCHING
 # ==================================================
 
-def assessment_questions_for(
-    role_name, skills, level, attempt, mode, count
-):
-
+def assessment_questions_for(role_name, skills, level, attempt, mode, count):
     try:
+        profile = st.session_state.get("student_profile") or {}
+        student_id = profile.get("student_id")
+        seen_ids = get_seen_question_ids(student_id, role_name, mode) if student_id else set()
+        seen_history = []
+        if student_id:
+            # Question text is passed to Gemini so it can avoid semantic repeats.
+            from database.db import get_question_history
+            seen_history = [row.get("question_text", "") for row in get_question_history(student_id, role_name, mode)]
+
+        def ai_generator(**kwargs):
+            return generate_assessment_questions_cached(
+                kwargs.get("role", role_name),
+                tuple(kwargs.get("skills", skills)),
+                int(kwargs.get("level", level)),
+                kwargs.get("mode", mode),
+                int(kwargs.get("count", count)),
+                tuple(seen_history + list(kwargs.get("seen_questions", []))),
+            )
+
         questions = get_assessment_questions(
             role=role_name,
             skills=skills,
@@ -533,13 +716,10 @@ def assessment_questions_for(
             attempt=attempt,
             mode=mode,
             count=count,
+            seen_ids=seen_ids,
+            ai_generator=ai_generator,
         )
-
-        if not questions:
-            return []
-
-        return questions
-
+        return questions or []
     except Exception as error:
         st.error(f"Could not load {mode} questions: {error}")
         return []
@@ -561,17 +741,37 @@ def render_mcq_assessment(
         "mcq",
         10,
     )
+    ai_error = get_last_ai_error()
+    if ai_error:
+        st.warning(f"Gemini is temporarily unavailable. Using unused question-bank questions where possible. Details: {ai_error}")
 
     if not questions:
         st.warning(
-            "No MCQ questions were returned by the assessment engine. "
-            "Check AI_engine/question_bank.py and assessment_engine.py."
+            "No unused MCQ questions are available for this role right now. "
+            "Gemini may be temporarily unavailable, and the curated question "
+            "bank has no matching unused questions."
         )
+        if st.button("Retry question generation", key=f"retry_mcq_{role_name}_{level}_{attempt}"):
+            st.rerun()
         return
 
+    bank_count = sum(1 for item in questions if item.get("source") == "Question Bank")
+    ai_count = sum(1 for item in questions if item.get("source") == "AI Generated")
+    if len(questions) < 10:
+        st.warning(
+            f"Only {len(questions)} of the intended 10 questions are available. "
+            "This can happen when Gemini is unavailable and the unused question "
+            "bank is limited. You can still complete this assessment."
+        )
+    if ai_count == 0:
+        st.info(
+            f"Gemini is temporarily unavailable or returned no valid questions. "
+            f"Using {bank_count} unused curated question(s) instead."
+        )
     st.caption(
         f"{len(questions)} role-relevant MCQs | "
-        f"{LEVEL_NAMES.get(level, f'Level {level}')}"
+        f"{LEVEL_NAMES.get(level, f'Level {level}')} | "
+        f"{ai_count} AI-generated + {bank_count} question-bank"
     )
 
     form_key = f"mcq_form_{role_name}_{level}_{attempt}"
@@ -589,7 +789,8 @@ def render_mcq_assessment(
 
             st.caption(
                 f"Skill: {question.get('skill', 'General')} | "
-                f"Difficulty: {question.get('difficulty', level + 1)}"
+                f"Difficulty: {question.get('difficulty', level + 1)} | "
+                f"Source: {question.get('source', 'Question Bank')}"
             )
 
             options = question.get("options", [])
@@ -673,6 +874,9 @@ def render_mcq_assessment(
                 role_name,
                 score,
                 weak_skills,
+                questions=questions,
+                level=level,
+                question_mode="mcq",
             )
 
             st.session_state[result_key] = result
@@ -765,13 +969,35 @@ def render_written_assessment(
         mode,
         5,
     )
+    ai_error = get_last_ai_error()
+    if ai_error:
+        st.warning(f"Gemini is temporarily unavailable. Using unused question-bank questions where possible. Details: {ai_error}")
 
     if not questions_data:
         st.warning(
-            "No written questions are available for this assessment. "
-            "Check the question bank."
+            "No unused written questions are available for this role right now. "
+            "Gemini may be temporarily unavailable, and no matching bank questions "
+            "were found."
         )
+        if st.button(
+            "Retry question generation",
+            key=f"retry_written_{mode_label}_{role_name}_{level}_{attempt}",
+        ):
+            st.rerun()
         return
+
+    bank_count = sum(1 for item in questions_data if item.get("source") == "Question Bank")
+    ai_count = sum(1 for item in questions_data if item.get("source") == "AI Generated")
+    if len(questions_data) < 5:
+        st.warning(
+            f"Only {len(questions_data)} of the intended 5 questions are available. "
+            "You can still complete this assessment using the available questions."
+        )
+    if ai_count == 0:
+        st.info(
+            f"Gemini is temporarily unavailable or returned no valid questions. "
+            f"Using {bank_count} unused curated question(s) instead."
+        )
 
     questions = [
         item["question"] for item in questions_data
@@ -805,7 +1031,8 @@ def render_written_assessment(
             )
 
             st.caption(
-                f"Skill: {item.get('skill', 'Role Knowledge')}"
+                f"Skill: {item.get('skill', 'Role Knowledge')} | "
+                f"Source: {item.get('source', 'Question Bank')}"
             )
 
             answer = st.text_area(
@@ -852,6 +1079,9 @@ def render_written_assessment(
                         role_name,
                         score,
                         weak,
+                        questions=questions_data,
+                        level=level,
+                        question_mode=mode,
                     )
 
                     st.session_state[result_key] = result
@@ -1444,6 +1674,61 @@ if profile:
             )
 
 
+    def render_track_level_area(history, role, skills, track, mode):
+        """Render the next level button and active assessment inside its own track."""
+        st.divider()
+        st.subheader(f"{track} — Level Progress")
+
+        unlocked_level = get_level(history, track, role)
+        active_key = f"active_level_{role}_{mode}"
+
+        if unlocked_level == 0:
+            st.warning(
+                "Pass the initial assessment with at least 60% to unlock Level 1 "
+                "for this track."
+            )
+            return
+
+        level_three = next((
+            item for item in reversed(history or [])
+            if item.get("role") == role
+            and item.get("mode") == f"Level 3 {track}"
+        ), None)
+        if level_three and float(level_three.get("score", 0) or 0) >= 60:
+            st.success("You have completed all three levels for this assessment type.")
+            return
+
+        level = min(unlocked_level, 3)
+        attempt = get_level_attempt(history, role, level, mode=track)
+        st.success(f"Level {level} unlocked: {LEVEL_NAMES.get(level, f'Level {level}')} ")
+
+        if st.session_state.get(active_key) != level:
+            if st.button(
+                f"Generate Level {level} {track} Assessment",
+                type="primary",
+                key=f"generate_{role}_{mode}_level_{level}",
+                use_container_width=True,
+            ):
+                st.session_state[active_key] = level
+                st.rerun()
+            return
+
+        if st.button(
+            "Hide this assessment",
+            key=f"hide_{role}_{mode}_level_{level}",
+        ):
+            st.session_state[active_key] = None
+            st.rerun()
+
+        st.caption(f"Attempt {attempt} · This track progresses independently.")
+        mode_label = f"Level {level} {track}"
+        if mode == "mcq":
+            render_mcq_assessment(role, skills, level, attempt, mode_label)
+        else:
+            render_written_assessment(role, skills, level, attempt, mode, mode_label)
+
+
+
     # ==================================================
     # 13.4 PRACTICE ARENA
     # ==================================================
@@ -1451,379 +1736,185 @@ if profile:
     with tabs[3]:
 
         st.subheader("🎯 Practice Arena")
-
         st.write(
-            "Complete your initial assessments, receive AI feedback, "
-            "and unlock progressively harder role-specific assessments."
+            "Complete each initial assessment. Each assessment type has "
+            "its own independent level progression."
         )
 
         history = get_attempt_history(profile)
-
-        current_level = get_level(history, "MCQ", role)
         role_skills = get_role_skills(role)
 
         st.info(
-            "Initial Assessment includes 10 MCQs, 5 short answers and "
-            "5 mock-interview questions. Complete all three to unlock "
-            "Level 1. A score average of at least 60% is required to "
-            "progress to the next level."
-        )
-
-        st.subheader("Initial Assessment Progress")
-
-        initial_modes = [
-            "MCQ",
-            "Short Answer",
-            "Mock Interview",
-        ]
-
-        completed_modes = {
-            item.get("mode")
-            for item in history
-            if item.get("role") == role
-        }
-
-        for mode_name in initial_modes:
-
-            if mode_name in completed_modes:
-                st.success(f"Completed: {mode_name}")
-            else:
-                st.warning(f"Pending: {mode_name}")
-
-        st.caption(
-            f"Current unlocked stage: "
-            f"{LEVEL_NAMES.get(current_level, 'Level 3')}"
+            "Pass an assessment with at least 60% to unlock the next level "
+            "for that assessment type. MCQ, Short Answers, and Mock Interview "
+            "progress independently."
         )
 
         practice_tabs = st.tabs([
-            "Initial MCQ",
-            "Initial Short Answers",
-            "Initial Mock Interview",
-            "Level Assessments",
+            "MCQ Practice",
+            "Short Answers",
+            "Mock Interview",
         ])
 
         # ----------------------------------------------
-        # INITIAL MCQ
+        # MCQ TRACK: INITIAL + INDEPENDENT LEVELS
         # ----------------------------------------------
-
         with practice_tabs[0]:
-
             st.write(f"**Assessment Role:** {role}")
+            mcq_done = show_completed_track(history, role, "MCQ")
+            if not mcq_done:
+                render_mcq_assessment(role, role_skills, 0, 1, "MCQ")
 
-            render_mcq_assessment(
-                role,
-                role_skills,
-                0,
-                1,
-                "MCQ",
+            render_track_level_area(
+                history=history,
+                role=role,
+                skills=role_skills,
+                track="MCQ",
+                mode="mcq",
             )
 
         # ----------------------------------------------
-        # INITIAL SHORT ANSWERS
+        # SHORT ANSWER TRACK: INITIAL + LEVELS
         # ----------------------------------------------
-
         with practice_tabs[1]:
-
             st.write(f"**Assessment Role:** {role}")
+            short_done = show_completed_track(history, role, "Short Answer")
 
-            questions_data = get_cached_initial_written_questions(
-                role,
-                role_skills,
-                "short",
+            if not short_done:
+                questions_data = get_cached_initial_written_questions(
+                    role, role_skills, "short"
+                )
+                if not questions_data:
+                    st.warning(
+                        "No initial short-answer questions are available. "
+                        "Gemini may be temporarily unavailable."
+                    )
+                    if st.button("Retry initial questions", key=f"retry_initial_short_{role}"):
+                        st.session_state.pop(f"initial_questions_short_{role}", None)
+                        st.rerun()
+                else:
+                    questions = [item["question"] for item in questions_data]
+                    result_key = f"initial_short_result_{role}"
+                    with st.form(f"initial_short_form_{role}"):
+                        answers = []
+                        for number, item in enumerate(questions_data, start=1):
+                            st.markdown(f"**Q{number}. {item['question']}**")
+                            st.caption(
+                                f"Skill: {item.get('skill', 'General')} | "
+                                f"Source: {item.get('source', 'Question Bank')}"
+                            )
+                            answers.append(st.text_area(
+                                "Your answer", height=160,
+                                key=f"initial_short_{role}_{number}"
+                            ))
+                            st.divider()
+                        submitted = st.form_submit_button(
+                            "Submit Short Answers", type="primary",
+                            use_container_width=True
+                        )
+
+                    if submitted:
+                        if any(not answer.strip() for answer in answers):
+                            st.warning("Please answer all questions.")
+                        else:
+                            with st.spinner("Gemini is evaluating your answers..."):
+                                try:
+                                    result = evaluate_written_answers(
+                                        "Initial Short Answer", role, questions, answers
+                                    )
+                                    save_attempt(
+                                        "Short Answer", role,
+                                        round(result["average_score"] * 10),
+                                        result.get("weak_areas", []),
+                                        questions=questions_data, level=0,
+                                        question_mode="short",
+                                    )
+                                    st.session_state[result_key] = result
+                                    st.rerun()
+                                except Exception as error:
+                                    st.error(f"Evaluation failed: {error}")
+                    if result_key in st.session_state:
+                        display_written_result(st.session_state[result_key])
+
+            render_track_level_area(
+                history=history,
+                role=role,
+                skills=role_skills,
+                track="Short Answer",
+                mode="short",
             )
 
-            if not questions_data:
-
-                st.warning(
-                    "No initial short-answer questions were returned. "
-                    "Check get_initial_written_questions() in "
-                    "assessment_engine.py."
-                )
-
-            else:
-
-                questions = [
-                    item["question"]
-                    for item in questions_data
-                ]
-
-                result_key = f"initial_short_result_{role}"
-
-                with st.form(f"initial_short_form_{role}"):
-
-                    answers = []
-
-                    for number, item in enumerate(
-                        questions_data,
-                        start=1,
-                    ):
-
-                        st.markdown(
-                            f"**Q{number}. {item['question']}**"
-                        )
-
-                        st.caption(
-                            f"Skill: {item.get('skill', 'General')}"
-                        )
-
-                        answers.append(
-                            st.text_area(
-                                "Your answer",
-                                height=160,
-                                key=f"initial_short_{role}_{number}",
-                            )
-                        )
-
-                        st.divider()
-
-                    submitted = st.form_submit_button(
-                        "Submit Short Answers",
-                        type="primary",
-                        use_container_width=True,
-                    )
-
-                if submitted:
-
-                    if any(not answer.strip() for answer in answers):
-
-                        st.warning(
-                            "Please answer all questions."
-                        )
-
-                    else:
-
-                        with st.spinner(
-                            "Gemini is evaluating your answers..."
-                        ):
-
-                            try:
-
-                                result = evaluate_written_answers(
-                                    "Initial Short Answer",
-                                    role,
-                                    questions,
-                                    answers,
-                                )
-
-                                save_attempt(
-                                    "Short Answer",
-                                    role,
-                                    round(result["average_score"] * 10),
-                                    result.get("weak_areas", []),
-                                )
-
-                                st.session_state[result_key] = result
-                                st.rerun()
-
-                            except Exception as error:
-
-                                st.error(
-                                    f"Evaluation failed: {error}"
-                                )
-
-                if result_key in st.session_state:
-
-                    display_written_result(
-                        st.session_state[result_key]
-                    )
-
         # ----------------------------------------------
-        # INITIAL MOCK INTERVIEW
+        # MOCK INTERVIEW TRACK: INITIAL + LEVELS
         # ----------------------------------------------
-
         with practice_tabs[2]:
-
             st.write(f"**Interview Role:** {role}")
+            interview_done = show_completed_track(history, role, "Mock Interview")
 
-            interview_data = get_cached_initial_written_questions(
-                role,
-                role_skills,
-                "interview",
-            )
-
-            if not interview_data:
-
-                st.warning(
-                    "No initial mock-interview questions were returned. "
-                    "Check get_initial_written_questions() in "
-                    "assessment_engine.py."
+            if not interview_done:
+                interview_data = get_cached_initial_written_questions(
+                    role, role_skills, "interview"
                 )
-
-            else:
-
-                interview_questions = [
-                    item["question"]
-                    for item in interview_data
-                ]
-
-                result_key = f"initial_interview_result_{role}"
-
-                with st.form(f"initial_interview_form_{role}"):
-
-                    answers = []
-
-                    for number, item in enumerate(
-                        interview_data,
-                        start=1,
-                    ):
-
-                        st.markdown(
-                            f"**Question {number}: {item['question']}**"
-                        )
-
-                        st.caption(
-                            f"Skill: {item.get('skill', 'Role Knowledge')}"
-                        )
-
-                        answers.append(
-                            st.text_area(
-                                "Your response",
-                                height=180,
-                                key=f"initial_interview_{role}_{number}",
+                if not interview_data:
+                    st.warning(
+                        "No initial mock-interview questions are available. "
+                        "Gemini may be temporarily unavailable."
+                    )
+                    if st.button("Retry initial questions", key=f"retry_initial_interview_{role}"):
+                        st.session_state.pop(f"initial_questions_interview_{role}", None)
+                        st.rerun()
+                else:
+                    interview_questions = [item["question"] for item in interview_data]
+                    result_key = f"initial_interview_result_{role}"
+                    with st.form(f"initial_interview_form_{role}"):
+                        answers = []
+                        for number, item in enumerate(interview_data, start=1):
+                            st.markdown(f"**Question {number}: {item['question']}**")
+                            st.caption(
+                                f"Skill: {item.get('skill', 'Role Knowledge')} | "
+                                f"Source: {item.get('source', 'Question Bank')}"
                             )
+                            answers.append(st.text_area(
+                                "Your response", height=180,
+                                key=f"initial_interview_{role}_{number}"
+                            ))
+                            st.divider()
+                        submitted = st.form_submit_button(
+                            "Finish Interview and Get Feedback", type="primary",
+                            use_container_width=True
                         )
 
-                        st.divider()
+                    if submitted:
+                        if any(not answer.strip() for answer in answers):
+                            st.warning("Please answer all questions.")
+                        else:
+                            with st.spinner("Your interviewer is reviewing your answers..."):
+                                try:
+                                    result = evaluate_written_answers(
+                                        "Initial Mock Interview", role,
+                                        interview_questions, answers
+                                    )
+                                    save_attempt(
+                                        "Mock Interview", role,
+                                        round(result["average_score"] * 10),
+                                        result.get("weak_areas", []),
+                                        questions=interview_data, level=0,
+                                        question_mode="interview",
+                                    )
+                                    st.session_state[result_key] = result
+                                    st.rerun()
+                                except Exception as error:
+                                    st.error(f"Interview evaluation failed: {error}")
+                    if result_key in st.session_state:
+                        display_written_result(st.session_state[result_key])
 
-                    submitted = st.form_submit_button(
-                        "Finish Interview and Get Feedback",
-                        type="primary",
-                        use_container_width=True,
-                    )
-
-                if submitted:
-
-                    if any(not answer.strip() for answer in answers):
-
-                        st.warning(
-                            "Please answer all questions."
-                        )
-
-                    else:
-
-                        with st.spinner(
-                            "Your interviewer is reviewing your answers..."
-                        ):
-
-                            try:
-
-                                result = evaluate_written_answers(
-                                    "Initial Mock Interview",
-                                    role,
-                                    interview_questions,
-                                    answers,
-                                )
-
-                                save_attempt(
-                                    "Mock Interview",
-                                    role,
-                                    round(result["average_score"] * 10),
-                                    result.get("weak_areas", []),
-                                )
-
-                                st.session_state[result_key] = result
-                                st.rerun()
-
-                            except Exception as error:
-
-                                st.error(
-                                    f"Interview evaluation failed: {error}"
-                                )
-
-                if result_key in st.session_state:
-
-                    display_written_result(
-                        st.session_state[result_key]
-                    )
-
-        # ----------------------------------------------
-        # PROGRESSIVE LEVEL ASSESSMENTS
-        # ----------------------------------------------
-
-        with practice_tabs[3]:
-
-            st.subheader(
-                "Progressive Role-Based Assessments"
+            render_track_level_area(
+                history=history,
+                role=role,
+                skills=role_skills,
+                track="Mock Interview",
+                mode="interview",
             )
-
-            if current_level == 0:
-
-                st.warning(
-                    "Complete all three initial assessments first "
-                    "to unlock Level 1."
-                )
-
-            else:
-
-                st.success(
-                    f"Unlocked: "
-                    f"{LEVEL_NAMES.get(current_level, 'Level 3')}"
-                )
-
-                level_choice = st.selectbox(
-                    "Choose unlocked assessment level",
-                    list(range(1, current_level + 1)),
-                    format_func=lambda value: LEVEL_NAMES.get(
-                        value,
-                        f"Level {value}",
-                    ),
-                    key=f"level_choice_{role}",
-                )
-
-                level_attempt = get_level_attempt(
-                    history,
-                    role,
-                    level_choice,
-                )
-
-                st.caption(
-                    f"Attempt {level_attempt} for "
-                    f"{LEVEL_NAMES.get(level_choice, '')}"
-                )
-
-                level_tabs = st.tabs([
-                    "Level MCQ",
-                    "Level Short Answers",
-                    "Level Mock Interview",
-                ])
-
-                with level_tabs[0]:
-
-                    render_mcq_assessment(
-                        role,
-                        role_skills,
-                        level_choice,
-                        level_attempt,
-                        f"Level {level_choice} MCQ",
-                    )
-
-                with level_tabs[1]:
-
-                    render_written_assessment(
-                        role,
-                        role_skills,
-                        level_choice,
-                        level_attempt,
-                        "short",
-                        f"Level {level_choice} Short Answer",
-                    )
-
-                with level_tabs[2]:
-
-                    render_written_assessment(
-                        role,
-                        role_skills,
-                        level_choice,
-                        level_attempt,
-                        "interview",
-                        f"Level {level_choice} Mock Interview",
-                    )
-
-                st.caption(
-                    "Level questions are loaded through the assessment "
-                    "engine and its question bank."
-                )
-
 
     # ==================================================
     # 13.5 PROGRESS TRACKING
