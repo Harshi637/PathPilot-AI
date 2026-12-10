@@ -1341,6 +1341,7 @@ def assessment_questions_for(role_name, skills, level, attempt, mode, count):
         student_id = profile.get("student_id")
         seen_ids = get_seen_question_ids(student_id, role_name, mode) if student_id else set()
         seen_history = []
+
         if student_id:
             # Question text is passed to Gemini so it can avoid semantic repeats.
             from database.db import get_question_history
