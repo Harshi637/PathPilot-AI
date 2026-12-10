@@ -1,6 +1,7 @@
 
 import json
 import hashlib
+import re
 import os
 from datetime import datetime
 
@@ -21,6 +22,9 @@ from database.db import (
     save_roadmap,
     get_roadmap,
     update_roadmap_task,
+    is_username_available,
+    get_profile_by_username_or_id,
+    get_all_profiles,
 )
 
 from AI_engine.career_data import (
@@ -39,10 +43,7 @@ from AI_engine.assessment_engine import (
     get_last_ai_error,
 )
 
-
-# ==================================================
 # 1. PAGE CONFIGURATION
-# ==================================================
 
 st.set_page_config(
     page_title="PathPilot AI",
@@ -51,14 +52,9 @@ st.set_page_config(
 )
 
 
-# ==================================================
 # PATHPILOT AI - GLOBAL UI THEME
-# ==================================================
 
-
-# ==================================================
 # PATHPILOT AI - FORM INPUT VISIBILITY FIX
-# ==================================================
 
 st.markdown("""
 <style>
@@ -161,9 +157,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# ==================================================
 # 2. DYNAMIC CAREER DATABASE
-# ==================================================
 
 ALL_DOMAINS = get_domains()
 ALL_ROLES = get_roles()
@@ -177,10 +171,7 @@ for career_role in ALL_ROLES:
         skill: 3 for skill in details.get("skills", [])
     }
 
-
-# ==================================================
 # 3. CAREER FUNCTIONS
-# ==================================================
 
 def get_recommended_role(profile):
 
@@ -233,10 +224,7 @@ def recommend_careers(profile):
         reverse=True,
     )
 
-
-# ==================================================
 # 4. SKILL GAP ANALYSIS
-# ==================================================
 
 def calculate_skill_gaps(profile):
 
@@ -323,11 +311,7 @@ def calculate_skill_gaps(profile):
         ),
     )
 
-
-
-# ==================================================
 # 5. PERSONALIZED LEARNING ROADMAP
-# ==================================================
 
 def get_roadmap_fingerprint(profile, history):
     """
@@ -403,9 +387,8 @@ def create_local_roadmap(profile, role_name, gaps):
     experience = profile.get("experience", "").strip()
     existing_projects = profile.get("projects", "").strip()
 
-    # --------------------------------------------------
+    
     # 1. PRIORITISE SKILL GAPS
-    # --------------------------------------------------
 
     priority_statuses = {
         "Needs practice",
@@ -445,9 +428,9 @@ def create_local_roadmap(profile, role_name, gaps):
     if not ordered_skills:
         ordered_skills = [f"Core concepts of {role_name}"]
 
-    # --------------------------------------------------
+    
     # 2. PREPARE PROJECT MILESTONES
-    # --------------------------------------------------
+    
 
     project_list = [
         project for project in projects
@@ -468,9 +451,8 @@ def create_local_roadmap(profile, role_name, gaps):
 
     roadmap_weeks = []
 
-    # --------------------------------------------------
+    
     # 3. CREATE WEEK-BY-WEEK ROADMAP
-    # --------------------------------------------------
 
     for week_number in range(1, weeks + 1):
 
@@ -558,9 +540,7 @@ def create_local_roadmap(profile, role_name, gaps):
                 f"practical {role_name} capabilities."
             )
 
-        # --------------------------------------------------
         # 4. SELECT PROJECT MILESTONE
-        # --------------------------------------------------
 
         project = project_list[
             min(
@@ -569,10 +549,8 @@ def create_local_roadmap(profile, role_name, gaps):
             )
         ]
 
-        # --------------------------------------------------
         # 5. PERSONALISE TASK INSTRUCTIONS
-        # --------------------------------------------------
-
+    
         learning_method = (
             ", ".join(preferences)
             if preferences
@@ -708,9 +686,7 @@ def create_local_roadmap(profile, role_name, gaps):
             "estimated_hours": hours,
         })
 
-    # --------------------------------------------------
     # 6. RETURN COMPLETE ROADMAP
-    # --------------------------------------------------
 
     return {
         "role": role_name,
@@ -956,10 +932,7 @@ def generate_learning_roadmap(profile, history):
 
     return roadmap, fingerprint, source
 
-
-# ==================================================
 # 6. GEMINI WRITTEN-ANSWER EVALUATION
-# ==================================================
 
 def get_gemini_api_key():
 
@@ -1056,10 +1029,7 @@ Candidate responses:
 
     return result
 
-
-# ==================================================
 # 7. ASSESSMENT / PROGRESS HELPERS
-# ==================================================
 
 def save_attempt(mode, role_name, score, weak_skills, questions=None, level=0, question_mode=None):
 
@@ -1330,10 +1300,7 @@ def show_completed_track(history, role_name, mode_name):
     st.caption("Your completed assessment is saved. You do not need to retake it here.")
     return True
 
-
-# ==================================================
 # 8. QUESTION FETCHING
-# ==================================================
 
 def assessment_questions_for(role_name, skills, level, attempt, mode, count):
     try:
@@ -1372,10 +1339,7 @@ def assessment_questions_for(role_name, skills, level, attempt, mode, count):
         st.error(f"Could not load {mode} questions: {error}")
         return []
 
-
-# ==================================================
 # 9. MCQ ASSESSMENT RENDERING
-# ==================================================
 
 def render_mcq_assessment(
     role_name, skills, level, attempt, mode_label
@@ -1595,10 +1559,7 @@ def render_mcq_assessment(
             else:
                 st.error("Incorrect")
 
-
-# ==================================================
 # 10. WRITTEN ASSESSMENT RENDERING
-# ==================================================
 
 def render_written_assessment(
     role_name,
@@ -1743,10 +1704,7 @@ def render_written_assessment(
             st.session_state[result_key]
         )
 
-
-# ==================================================
 # 11. SESSION STATE
-# ==================================================
 
 if "student_profile" not in st.session_state:
     st.session_state["student_profile"] = get_latest_profile()
@@ -1755,20 +1713,187 @@ if "practice_attempts" not in st.session_state:
     st.session_state["practice_attempts"] = []
 
 
+
 # ==================================================
 # 12. PROFILE ONBOARDING
 # ==================================================
 
 st.header("👤 Student Profile")
 
-with st.expander(
-    "Create or update your profile",
-    expanded=st.session_state["student_profile"] is None,
-):
+# Switch to Update mode after successfully creating a profile.
+if st.session_state.pop("switch_to_update", False):
+    st.session_state["profile_action"] = "Update Existing Profile"
+
+# Initialise profile-management state.
+if "profile_update_loaded" not in st.session_state:
+    st.session_state["profile_update_loaded"] = None
+
+if "_profile_action_previous" not in st.session_state:
+    st.session_state["_profile_action_previous"] = None
+
+if "_profile_form_version" not in st.session_state:
+    st.session_state["_profile_form_version"] = 0
+
+# Check whether any profiles exist in the database.
+saved_profiles = get_all_profiles()
+has_saved_profiles = bool(saved_profiles)
+
+st.caption(
+    "Create a separate student profile or load an existing "
+    "profile to update its information without losing history."
+)
+
+# --------------------------------------------------
+# SELECT CREATE OR UPDATE
+# --------------------------------------------------
+
+if has_saved_profiles:
+
+    profile_action = st.radio(
+        "Choose an action",
+        [
+            "Create New Profile",
+            "Update Existing Profile",
+        ],
+        horizontal=True,
+        key="profile_action",
+    )
+
+else:
+    profile_action = "Create New Profile"
+
+is_update = profile_action == "Update Existing Profile"
+
+# Detect switching between Create and Update.
+previous_action = st.session_state.get(
+    "_profile_action_previous"
+)
+
+if previous_action != profile_action:
+
+    st.session_state["profile_update_loaded"] = None
+
+    st.session_state["_profile_form_version"] += 1
+
+    st.session_state["_profile_action_previous"] = profile_action
+
+# --------------------------------------------------
+# UPDATE MODE: LOOK UP EXISTING PROFILE FIRST
+# --------------------------------------------------
+
+if is_update:
+
+    st.subheader("🔍 Find Your Existing Profile")
+
+    st.write(
+        "Enter the username or student ID of the profile "
+        "you want to update."
+    )
+
+    with st.form("profile_lookup_form"):
+
+        profile_identifier = st.text_input(
+            "Username or Student ID",
+            placeholder="Enter your username or student ID",
+            key="profile_lookup_input",
+        )
+
+        load_profile_button = st.form_submit_button(
+            "Load Profile",
+            type="primary",
+            use_container_width=True,
+        )
+
+    if load_profile_button:
+
+        if not profile_identifier.strip():
+
+            st.error("Please enter a username or student ID.")
+
+        else:
+
+            loaded_profile = get_profile_by_username_or_id(
+                profile_identifier.strip()
+            )
+
+            if loaded_profile:
+
+                st.session_state["profile_update_loaded"] = (
+                    loaded_profile
+                )
+
+                # Make this the currently active student profile.
+                st.session_state["student_profile"] = (
+                    loaded_profile.copy()
+                )
+
+                # Generate fresh widget keys for the loaded profile.
+                st.session_state["_profile_form_version"] += 1
+
+                st.rerun()
+
+            else:
+
+                st.session_state["profile_update_loaded"] = None
+
+                st.error(
+                    "No profile found. Check the username or "
+                    "student ID and try again."
+                )
 
     previous_profile = (
-        st.session_state.get("student_profile") or {}
+        st.session_state.get("profile_update_loaded") or {}
     )
+
+    if not previous_profile:
+
+        st.info(
+            "Load an existing profile to view and edit its details."
+        )
+
+# --------------------------------------------------
+# CREATE MODE: START WITH A BLANK PROFILE
+# --------------------------------------------------
+
+else:
+
+    previous_profile = {}
+
+# --------------------------------------------------
+# DISPLAY PROFILE FORM
+# --------------------------------------------------
+
+show_profile_form = (
+    not is_update
+    or bool(previous_profile.get("student_id"))
+)
+
+if show_profile_form:
+
+    # A new version creates fresh widget keys whenever
+    # the user switches modes or loads another profile.
+    mode_key = (
+        f"{'update' if is_update else 'create'}_"
+        f"{st.session_state['_profile_form_version']}"
+    )
+
+    if is_update:
+
+        st.success(
+            f"Loaded profile: {previous_profile.get('name', '')}"
+        )
+
+        st.caption(
+            f"Username: {previous_profile.get('username', '')}"
+        )
+
+        st.caption(
+            f"Student ID: {previous_profile.get('student_id', '')}"
+        )
+
+    # --------------------------------------------------
+    # CAREER DOMAIN AND ROLE SELECTION
+    # --------------------------------------------------
 
     domain_options = ["Not sure yet"] + ALL_DOMAINS
 
@@ -1787,7 +1912,7 @@ with st.expander(
         "Preferred Career Domain",
         domain_options,
         index=domain_index,
-        key="profile_target_domain",
+        key=f"profile_target_domain_{mode_key}",
     )
 
     available_roles = (
@@ -1809,257 +1934,403 @@ with st.expander(
         else 0
     )
 
-    with st.form("profile_form"):
+    # --------------------------------------------------
+    # PROFILE FORM
+    # --------------------------------------------------
 
-        name = st.text_input(
-            "Your Name",
-            value=previous_profile.get("name", ""),
-        )
+    form_title = (
+        "Update Your Existing Profile"
+        if is_update
+        else "Create a New Profile"
+    )
 
-        degree_options = [
-            "B.Tech",
-            "B.E.",
-            "B.Sc.",
-            "BCA",
-            "MCA",
-            "M.Tech",
-            "Other",
-        ]
+    with st.expander(form_title, expanded=True):
 
-        previous_degree = previous_profile.get(
-            "degree",
-            "B.Tech",
-        )
+        with st.form(f"profile_form_{mode_key}"):
 
-        degree = st.selectbox(
-            "Degree",
-            degree_options,
-            index=(
-                degree_options.index(previous_degree)
-                if previous_degree in degree_options
-                else 0
-            ),
-        )
-
-        branch = st.text_input(
-            "Branch / Specialisation",
-            value=previous_profile.get("branch", ""),
-        )
-
-        year_options = [
-            "1st Year",
-            "2nd Year",
-            "3rd Year",
-            "4th Year",
-            "Graduate",
-        ]
-
-        previous_year = previous_profile.get(
-            "year",
-            "1st Year",
-        )
-
-        year = st.selectbox(
-            "Current Year",
-            year_options,
-            index=(
-                year_options.index(previous_year)
-                if previous_year in year_options
-                else 0
-            ),
-        )
-
-        interests = st.multiselect(
-            "Career Interests",
-            ALL_DOMAINS,
-            default=[
-                item
-                for item in previous_profile.get("interests", [])
-                if item in ALL_DOMAINS
-            ],
-        )
-
-        target_role = st.selectbox(
-            "Target Career Role",
-            role_options,
-            index=role_index,
-        )
-
-        st.write("### Current Skills")
-
-        previous_skills = (
-            previous_profile.get("current_skills", {}) or {}
-        )
-
-        selected_skills = st.multiselect(
-            "Select skills you currently know",
-            ALL_SKILLS,
-            default=[
-                skill
-                for skill in previous_skills
-                if skill in ALL_SKILLS
-            ],
-        )
-
-        skill_levels = {}
-
-        for skill in selected_skills:
-
-            previous_level = int(
-                previous_skills.get(skill, 2)
+            # Basic details
+            name = st.text_input(
+                "Your Name",
+                value=previous_profile.get("name", ""),
+                key=f"profile_name_{mode_key}",
             )
 
-            skill_levels[skill] = st.slider(
-                f"{skill} proficiency",
-                1,
-                5,
-                min(5, max(1, previous_level)),
-                key=f"profile_skill_{skill}",
-            )
-
-        st.caption(
-            "1 = Beginner | 2 = Basic | 3 = Intermediate | "
-            "4 = Advanced | 5 = Strong"
-        )
-
-        experience = st.text_area(
-            "Experience / Internships",
-            value=previous_profile.get("experience", ""),
-        )
-
-        projects = st.text_area(
-            "Projects completed",
-            value=previous_profile.get("projects", ""),
-        )
-
-        certifications = st.text_area(
-            "Certifications",
-            value=previous_profile.get("certifications", ""),
-        )
-
-        previous_hours = int(
-            previous_profile.get("learning_hours_per_week", 10)
-        )
-
-        learning_hours = st.slider(
-            "Available learning hours per week",
-            1,
-            40,
-            min(40, max(1, previous_hours)),
-        )
-
-        timeline_options = [4, 8, 12, 16, 24, 36, 52]
-
-        previous_timeline = previous_profile.get(
-            "target_timeline_weeks",
-            12,
-        )
-
-        timeline_index = (
-            timeline_options.index(previous_timeline)
-            if previous_timeline in timeline_options
-            else 2
-        )
-
-        timeline = st.selectbox(
-            "Target learning timeline",
-            timeline_options,
-            index=timeline_index,
-            format_func=lambda value: f"{value} weeks",
-        )
-
-        preference_options = [
-            "Project-based learning",
-            "Video tutorials",
-            "Documentation",
-            "Practical exercises",
-            "Quizzes",
-            "Online courses",
-        ]
-
-        preferences = st.multiselect(
-            "Preferred learning methods",
-            preference_options,
-            default=[
-                item
-                for item in previous_profile.get(
-                    "learning_preferences",
-                    [],
-                )
-                if item in preference_options
-            ],
-        )
-
-        constraints = st.text_area(
-            "Learning constraints",
-            value=previous_profile.get("constraints", ""),
-        )
-
-        profile_submitted = st.form_submit_button(
-            "Save My Profile",
-            type="primary",
-            use_container_width=True,
-        )
-
-    if profile_submitted:
-
-        if not name.strip():
-            st.error("Please enter your name.")
-
-        elif not branch.strip():
-            st.error("Please enter your branch.")
-
-        elif not interests:
-            st.error("Please select at least one career interest.")
-
-        else:
-
-            # Preserve the same ID when editing an existing profile.
-            old_profile = (
-                st.session_state.get("student_profile")
-                or get_latest_profile()
-                or {}
-            )
-
-            profile_data = {
-                "student_id": old_profile.get("student_id"),
-                "name": name.strip(),
-                "degree": degree,
-                "branch": branch.strip(),
-                "year": year,
-                "interests": interests,
-                "target_domain": target_domain,
-                "target_role": target_role,
-                "current_skills": skill_levels,
-                "experience": experience,
-                "projects": projects,
-                "certifications": certifications,
-                "learning_hours_per_week": learning_hours,
-                "target_timeline_weeks": timeline,
-                "learning_preferences": preferences,
-                "constraints": constraints,
-
-                # Preserve the latest assessment weaknesses.
-                "assessment_weak_skills": old_profile.get(
-                    "assessment_weak_skills",
-                    [],
+            username = st.text_input(
+                "Choose a Username",
+                value=previous_profile.get("username", ""),
+                placeholder="e.g. sai_vishitha01",
+                help=(
+                    "3-30 characters. Letters, numbers and "
+                    "underscores only."
                 ),
-            }
+                key=f"profile_username_{mode_key}",
+            )
 
-            # save_profile returns the existing or new student ID.
-            saved_id = save_profile(profile_data)
+            degree_options = [
+                "B.Tech",
+                "B.E.",
+                "B.Sc.",
+                "BCA",
+                "MCA",
+                "M.Tech",
+                "Other",
+            ]
 
-            profile_data["student_id"] = saved_id
+            previous_degree = previous_profile.get(
+                "degree",
+                "B.Tech",
+            )
 
-            st.session_state["student_profile"] = profile_data
+            degree = st.selectbox(
+                "Degree",
+                degree_options,
+                index=(
+                    degree_options.index(previous_degree)
+                    if previous_degree in degree_options
+                    else 0
+                ),
+                key=f"profile_degree_{mode_key}",
+            )
 
-            st.success("Profile saved successfully!")
-            st.rerun()
+            branch = st.text_input(
+                "Branch / Specialisation",
+                value=previous_profile.get("branch", ""),
+                key=f"profile_branch_{mode_key}",
+            )
 
+            year_options = [
+                "1st Year",
+                "2nd Year",
+                "3rd Year",
+                "4th Year",
+                "Graduate",
+            ]
 
-# ==================================================
+            previous_year = previous_profile.get(
+                "year",
+                "1st Year",
+            )
+
+            year = st.selectbox(
+                "Current Year",
+                year_options,
+                index=(
+                    year_options.index(previous_year)
+                    if previous_year in year_options
+                    else 0
+                ),
+                key=f"profile_year_{mode_key}",
+            )
+
+            # Career interests
+            interests = st.multiselect(
+                "Career Interests",
+                ALL_DOMAINS,
+                default=[
+                    item
+                    for item in previous_profile.get(
+                        "interests", []
+                    )
+                    if item in ALL_DOMAINS
+                ],
+                key=f"profile_interests_{mode_key}",
+            )
+
+            target_role = st.selectbox(
+                "Target Career Role",
+                role_options,
+                index=role_index,
+                key=f"profile_target_role_{mode_key}",
+            )
+
+            # Current skills
+            st.write("### Current Skills")
+
+            previous_skills = (
+                previous_profile.get("current_skills", {}) or {}
+            )
+
+            selected_skills = st.multiselect(
+                "Select skills you currently know",
+                ALL_SKILLS,
+                default=[
+                    skill
+                    for skill in previous_skills
+                    if skill in ALL_SKILLS
+                ],
+                key=f"profile_selected_skills_{mode_key}",
+            )
+
+            skill_levels = {}
+
+            for skill in selected_skills:
+
+                previous_level = int(
+                    previous_skills.get(skill, 2)
+                )
+
+                skill_levels[skill] = st.slider(
+                    f"{skill} proficiency",
+                    1,
+                    5,
+                    min(5, max(1, previous_level)),
+                    key=f"profile_skill_{mode_key}_{skill}",
+                )
+
+            st.caption(
+                "1 = Beginner | 2 = Basic | 3 = Intermediate | "
+                "4 = Advanced | 5 = Strong"
+            )
+
+            # Experience and projects
+            experience = st.text_area(
+                "Experience / Internships",
+                value=previous_profile.get("experience", ""),
+                key=f"profile_experience_{mode_key}",
+            )
+
+            projects = st.text_area(
+                "Projects completed",
+                value=previous_profile.get("projects", ""),
+                key=f"profile_projects_{mode_key}",
+            )
+
+            certifications = st.text_area(
+                "Certifications",
+                value=previous_profile.get("certifications", ""),
+                key=f"profile_certifications_{mode_key}",
+            )
+
+            # Learning availability
+            previous_hours = int(
+                previous_profile.get(
+                    "learning_hours_per_week",
+                    10,
+                )
+            )
+
+            learning_hours = st.slider(
+                "Available learning hours per week",
+                1,
+                40,
+                min(40, max(1, previous_hours)),
+                key=f"profile_hours_{mode_key}",
+            )
+
+            timeline_options = [4, 8, 12, 16, 24, 36, 52]
+
+            previous_timeline = previous_profile.get(
+                "target_timeline_weeks",
+                12,
+            )
+
+            timeline_index = (
+                timeline_options.index(previous_timeline)
+                if previous_timeline in timeline_options
+                else 2
+            )
+
+            timeline = st.selectbox(
+                "Target learning timeline",
+                timeline_options,
+                index=timeline_index,
+                format_func=lambda value: f"{value} weeks",
+                key=f"profile_timeline_{mode_key}",
+            )
+
+            # Learning preferences
+            preference_options = [
+                "Project-based learning",
+                "Video tutorials",
+                "Documentation",
+                "Practical exercises",
+                "Quizzes",
+                "Online courses",
+            ]
+
+            preferences = st.multiselect(
+                "Preferred learning methods",
+                preference_options,
+                default=[
+                    item
+                    for item in previous_profile.get(
+                        "learning_preferences",
+                        [],
+                    )
+                    if item in preference_options
+                ],
+                key=f"profile_preferences_{mode_key}",
+            )
+
+            constraints = st.text_area(
+                "Learning constraints",
+                value=previous_profile.get("constraints", ""),
+                key=f"profile_constraints_{mode_key}",
+            )
+
+            submit_label = (
+                "Update Existing Profile"
+                if is_update
+                else "Create New Profile"
+            )
+
+            profile_submitted = st.form_submit_button(
+                submit_label,
+                type="primary",
+                use_container_width=True,
+            )
+
+        # --------------------------------------------------
+        # SAVE PROFILE
+        # --------------------------------------------------
+
+        if profile_submitted:
+
+            clean_username = username.strip()
+
+            if not name.strip():
+
+                st.error("Please enter your name.")
+
+            elif not re.fullmatch(
+                r"[a-zA-Z0-9_]{3,30}",
+                clean_username,
+            ):
+
+                st.error(
+                    "Username must contain 3-30 characters "
+                    "using only letters, numbers and underscores."
+                )
+
+            else:
+
+                old_username = str(
+                    previous_profile.get("username", "")
+                ).strip()
+
+                # An unchanged username belongs to this profile,
+                # so it should not be treated as a duplicate.
+                username_is_same = (
+                    is_update
+                    and clean_username.lower()
+                    == old_username.lower()
+                )
+
+                username_is_available = (
+                    username_is_same
+                    or is_username_available(
+                        clean_username,
+                        exclude_student_id=(
+                            previous_profile.get("student_id")
+                            if is_update
+                            else None
+                        ),
+                    )
+                )
+
+                if not username_is_available:
+
+                    st.error(
+                        "This username is already taken. "
+                        "Choose another one."
+                    )
+
+                elif not branch.strip():
+
+                    st.error("Please enter your branch.")
+
+                elif not interests:
+
+                    st.error(
+                        "Please select at least one career interest."
+                    )
+
+                else:
+
+                    if is_update:
+
+                        # Preserve the exact loaded student's ID
+                        # and assessment-related information.
+                        student_id = previous_profile.get(
+                            "student_id"
+                        )
+
+                        if not student_id:
+
+                            st.error(
+                                "Could not identify this profile. "
+                                "Please load it again."
+                            )
+
+                            st.stop()
+
+                        assessment_weak_skills = (
+                            previous_profile.get(
+                                "assessment_weak_skills",
+                                [],
+                            )
+                        )
+
+                    else:
+
+                        # New profile: database generates a new ID.
+                        student_id = None
+                        assessment_weak_skills = []
+
+                    profile_data = {
+                        "student_id": student_id,
+                        "username": clean_username,
+                        "name": name.strip(),
+                        "degree": degree,
+                        "branch": branch.strip(),
+                        "year": year,
+                        "interests": interests,
+                        "target_domain": target_domain,
+                        "target_role": target_role,
+                        "current_skills": skill_levels,
+                        "experience": experience,
+                        "projects": projects,
+                        "certifications": certifications,
+                        "learning_hours_per_week": learning_hours,
+                        "target_timeline_weeks": timeline,
+                        "learning_preferences": preferences,
+                        "constraints": constraints,
+                        "assessment_weak_skills": (
+                            assessment_weak_skills
+                        ),
+                    }
+
+                    saved_id = save_profile(profile_data)
+
+                    profile_data["student_id"] = saved_id
+
+                    # Make the saved profile the active profile.
+                    st.session_state["student_profile"] = (
+                        profile_data
+                    )
+
+                    if is_update:
+
+                        st.success(
+                            "Profile updated successfully! "
+                            "Your existing assessment history is preserved."
+                        )
+
+                        st.session_state["profile_update_loaded"] = (
+                            profile_data.copy()
+                        )
+
+                    else:
+
+                        st.success(
+                            "New student profile created successfully!"
+                        )
+
+                        st.session_state["switch_to_update"] = True
+
+                    st.rerun()
+
 # 13. MAIN APPLICATION — FIVE SECTIONS
-# ==================================================
 
 profile = st.session_state.get("student_profile")
 
@@ -2087,10 +2358,8 @@ if profile:
         "📈 Progress Tracking",
     ])
 
-    # ==================================================
     # 13.1 DASHBOARD
-    # ==================================================
-
+    
     with tabs[0]:
 
         st.subheader("Your Career Dashboard")
@@ -2182,10 +2451,7 @@ if profile:
                 "Complete your initial assessments to see your progress."
             )
 
-
-    # ==================================================
     # 13.2 SKILL GAP ANALYSIS
-    # ==================================================
 
     with tabs[1]:
 
@@ -2255,12 +2521,8 @@ if profile:
 
             st.divider()
 
-
-    
-    # ==================================================
     # 13.3 PERSONALISED ROADMAP
-    # ==================================================
-
+    
     with tabs[2]:
 
         st.subheader("Your Personalised Learning Roadmap")
@@ -2527,11 +2789,7 @@ if profile:
                 "weekly learning plan."
             )
 
-
-
-    # ==================================================
     # 13.4 PRACTICE ARENA
-    # ==================================================
 
     with tabs[3]:
 
@@ -2716,10 +2974,8 @@ if profile:
                 mode="interview",
             )
 
-    # ==================================================
     # 13.5 PROGRESS TRACKING
-    # ==================================================
-
+    
     with tabs[4]:
 
         st.subheader("Your Learning Progress")
@@ -2834,10 +3090,7 @@ else:
         "and Progress Tracking."
     )
 
-
-# ==================================================
 # 14. FOOTER
-# ==================================================
 
 st.divider()
 
