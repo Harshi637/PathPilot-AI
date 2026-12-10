@@ -1,5 +1,6 @@
 
 import json
+import hashlib
 import os
 from datetime import datetime
 
@@ -17,6 +18,9 @@ from database.db import (
     get_assessments,
     get_latest_profile,
     get_seen_question_ids,
+    save_roadmap,
+    get_roadmap,
+    update_roadmap_task,
 )
 
 from AI_engine.career_data import (
@@ -320,71 +324,637 @@ def calculate_skill_gaps(profile):
     )
 
 
+
 # ==================================================
 # 5. PERSONALIZED LEARNING ROADMAP
 # ==================================================
 
-def generate_learning_roadmap(profile):
+def get_roadmap_fingerprint(profile, history):
+    """
+    Identify the profile and assessment state used to create a roadmap.
+    A changed profile or new assessment produces a new fingerprint.
+    """
 
+    relevant_profile = {
+        "target_role": profile.get("target_role"),
+        "target_domain": profile.get("target_domain"),
+        "current_skills": profile.get("current_skills", {}),
+        "experience": profile.get("experience", ""),
+        "projects": profile.get("projects", ""),
+        "certifications": profile.get("certifications", ""),
+        "learning_hours_per_week": profile.get(
+            "learning_hours_per_week", 10
+        ),
+        "target_timeline_weeks": profile.get(
+            "target_timeline_weeks", 12
+        ),
+        "learning_preferences": profile.get(
+            "learning_preferences", []
+        ),
+        "constraints": profile.get("constraints", ""),
+        "assessment_weak_skills": profile.get(
+            "assessment_weak_skills", []
+        ),
+    }
+
+    relevant_history = [
+        {
+            "mode": item.get("mode"),
+            "score": item.get("score"),
+            "weak_skills": item.get("weak_skills", []),
+            "date": item.get("date"),
+        }
+        for item in history
+        if item.get("role") == profile.get("target_role")
+    ]
+
+    content = json.dumps(
+        {
+            "profile": relevant_profile,
+            "history": relevant_history,
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+
+def create_local_roadmap(profile, role_name, gaps):
+    """
+    Create a structured local fallback roadmap.
+    Prioritises skill gaps, covers required skills, and uses
+    remaining weeks for project implementation and career preparation.
+    """
+
+    details = get_role_details(role_name) or {}
+
+    required_skills = details.get("skills", []) or []
+    optional_skills = details.get("optional_skills", []) or []
+    projects = details.get("projects", []) or []
+
+    weeks = max(1, int(profile.get("target_timeline_weeks", 12)))
+    hours = max(1, int(profile.get("learning_hours_per_week", 10)))
+
+    current_skills = profile.get("current_skills", {}) or {}
+    preferences = profile.get("learning_preferences", []) or []
+
+    experience = profile.get("experience", "").strip()
+    existing_projects = profile.get("projects", "").strip()
+
+    # --------------------------------------------------
+    # 1. PRIORITISE SKILL GAPS
+    # --------------------------------------------------
+
+    priority_statuses = {
+        "Needs practice",
+        "Skill gap",
+        "Assessment mismatch",
+        "Not reported",
+    }
+
+    priority_skills = [
+        item["skill"]
+        for item in gaps
+        if item.get("status") in priority_statuses
+    ]
+
+    # Preserve the priority order from skill gap analysis.
+    priority_skills = list(dict.fromkeys(priority_skills))
+
+    # Include ALL required skills after the priority skills.
+    remaining_required = [
+        skill for skill in required_skills
+        if skill not in priority_skills
+    ]
+
+    # Optional skills are considered only after required skills.
+    remaining_optional = [
+        skill for skill in optional_skills
+        if skill not in priority_skills
+        and skill not in remaining_required
+    ]
+
+    ordered_skills = list(dict.fromkeys(
+        priority_skills
+        + remaining_required
+        + remaining_optional
+    ))
+
+    if not ordered_skills:
+        ordered_skills = [f"Core concepts of {role_name}"]
+
+    # --------------------------------------------------
+    # 2. PREPARE PROJECT MILESTONES
+    # --------------------------------------------------
+
+    project_list = [
+        project for project in projects
+        if isinstance(project, str) and project.strip()
+    ]
+
+    if not project_list:
+        project_list = [f"A practical {role_name} portfolio project"]
+
+    project_phases = [
+        "Project Planning and Design",
+        "Core Implementation",
+        "Integration and Feature Development",
+        "Testing and Evaluation",
+        "Improvement and Optimisation",
+        "Final Deployment and Documentation",
+    ]
+
+    roadmap_weeks = []
+
+    # --------------------------------------------------
+    # 3. CREATE WEEK-BY-WEEK ROADMAP
+    # --------------------------------------------------
+
+    for week_number in range(1, weeks + 1):
+
+        # Distribute all skills across the available weeks.
+        start_index = ((week_number - 1) * len(ordered_skills)) // weeks
+        end_index = (week_number * len(ordered_skills)) // weeks
+
+        # If there are more skills than weeks, a week covers
+        # multiple skills. If there are fewer skills, later
+        # weeks become project-focused.
+        week_skills = ordered_skills[start_index:end_index]
+
+        is_project_week = len(week_skills) == 0
+
+        if not is_project_week:
+            skill = week_skills[0]
+            skill_text = ", ".join(week_skills)
+
+            reported_level = current_skills.get(skill)
+
+            if reported_level is None:
+                level_description = "Beginner foundation"
+            elif reported_level <= 2:
+                level_description = "Foundational learning and practice"
+            elif reported_level == 3:
+                level_description = "Practical application and improvement"
+            else:
+                level_description = "Advanced application and refinement"
+
+            if len(week_skills) > 1:
+                week_title = (
+                    f"{skill_text} — Integrated skill development"
+                )
+            else:
+                week_title = f"{skill} — {level_description}"
+
+            objectives = [
+                f"Understand the important concepts of {item}."
+                for item in week_skills
+            ]
+
+            objectives.append(
+                f"Apply the week's skills to practical {role_name} problems."
+            )
+
+            topics = []
+
+            for item in week_skills:
+                topics.extend([
+                    f"Core concepts and foundations of {item}",
+                    f"Important techniques and practical applications of {item}",
+                    f"Using {item} in real-world {role_name} tasks",
+                ])
+
+            deliverable = (
+                f"A practical exercise, implementation or notebook "
+                f"demonstrating your understanding of {skill_text}."
+            )
+
+        else:
+            # Do not cycle through the same two skills.
+            # Use the remaining time for meaningful project work.
+            phase_index = (week_number - len(ordered_skills) - 1)
+            phase = project_phases[
+                phase_index % len(project_phases)
+            ]
+
+            skill_text = "Project Development"
+            week_title = f"{phase} — {role_name}"
+
+            objectives = [
+                f"Apply the required skills to a {role_name} project.",
+                "Build and improve a working implementation.",
+                "Evaluate the project against practical requirements.",
+            ]
+
+            topics = [
+                "Project requirements and architecture",
+                "Implementation and integration",
+                "Testing, debugging and evaluation",
+            ]
+
+            deliverable = (
+                f"A completed project milestone demonstrating "
+                f"practical {role_name} capabilities."
+            )
+
+        # --------------------------------------------------
+        # 4. SELECT PROJECT MILESTONE
+        # --------------------------------------------------
+
+        project = project_list[
+            min(
+                (week_number - 1) * len(project_list) // weeks,
+                len(project_list) - 1,
+            )
+        ]
+
+        # --------------------------------------------------
+        # 5. PERSONALISE TASK INSTRUCTIONS
+        # --------------------------------------------------
+
+        learning_method = (
+            ", ".join(preferences)
+            if preferences
+            else "a combination of learning and practical exercises"
+        )
+
+        if is_project_week:
+            learn_description = (
+                f"Study the architecture, tools and concepts needed "
+                f"for the {project} milestone. Use {learning_method}."
+            )
+
+            practice_description = (
+                f"Work through practical exercises related to "
+                f"{phase.lower()}. Identify and solve implementation problems."
+            )
+
+            apply_description = (
+                f"Implement the {project} milestone for your "
+                f"{role_name} portfolio."
+            )
+
+        else:
+            learn_description = (
+                f"Study {skill_text}, focusing on its core concepts, "
+                f"important techniques and relevance to {role_name}. "
+                f"Use {learning_method}."
+            )
+
+            practice_description = (
+                f"Solve practical exercises involving {skill_text}. "
+                f"Work through examples and apply the concepts "
+                f"to role-related problems."
+            )
+
+            apply_description = (
+                f"Build a small implementation using {skill_text}. "
+                f"Connect the work to the project milestone: {project}."
+            )
+
+        if experience:
+            apply_description += (
+                " Where relevant, build on the experience described "
+                "in your student profile."
+            )
+
+        if existing_projects:
+            apply_description += (
+                " Consider improving or extending one of your "
+                "existing projects where it fits this week's topic."
+            )
+
+        # Distribute hours and ensure they add up to weekly availability.
+        task_hours = [
+            round(hours * 0.35, 1),
+            round(hours * 0.30, 1),
+            round(hours * 0.25, 1),
+        ]
+
+        task_hours.append(
+            round(hours - sum(task_hours), 1)
+        )
+
+        tasks = [
+            {
+                "id": f"w{week_number}_learn",
+                "title": (
+                    f"Learn {skill_text}"
+                    if not is_project_week
+                    else "Study project concepts"
+                ),
+                "description": learn_description,
+                "hours": task_hours[0],
+                "category": "Learning",
+                "completed": False,
+            },
+            {
+                "id": f"w{week_number}_practice",
+                "title": (
+                    f"Practise {skill_text}"
+                    if not is_project_week
+                    else "Practise implementation"
+                ),
+                "description": practice_description,
+                "hours": task_hours[1],
+                "category": "Practice",
+                "completed": False,
+            },
+            {
+                "id": f"w{week_number}_apply",
+                "title": (
+                    "Apply your knowledge"
+                    if not is_project_week
+                    else "Build project milestone"
+                ),
+                "description": apply_description,
+                "hours": task_hours[2],
+                "category": "Hands-on",
+                "completed": False,
+            },
+            {
+                "id": f"w{week_number}_review",
+                "title": "Review and self-assess",
+                "description": (
+                    "Review your work, test what you have built, "
+                    "identify mistakes and document what needs improvement."
+                ),
+                "hours": task_hours[3],
+                "category": "Review",
+                "completed": False,
+            },
+        ]
+
+        completion_criteria = [
+            "Complete the planned learning activities.",
+            "Finish the practical exercises or project milestone.",
+            "Review your work and document areas for improvement.",
+        ]
+
+        roadmap_weeks.append({
+            "week": week_number,
+            "title": week_title,
+            "skill_focus": (
+                week_skills if not is_project_week
+                else ["Project Development"]
+            ),
+            "objectives": objectives,
+            "topics": topics,
+            "tasks": tasks,
+            "deliverable": deliverable,
+            "completion_criteria": completion_criteria,
+            "project": project,
+            "estimated_hours": hours,
+        })
+
+    # --------------------------------------------------
+    # 6. RETURN COMPLETE ROADMAP
+    # --------------------------------------------------
+
+    return {
+        "role": role_name,
+        "duration_weeks": weeks,
+        "hours_per_week": hours,
+        "total_hours": weeks * hours,
+        "personalisation_summary": (
+            f"This roadmap prioritises {role_name} skill gaps, "
+            "covers the role's required skills before optional skills, "
+            "and uses the remaining weeks for practical project work. "
+            "It also considers your reported proficiency, experience, "
+            "existing projects, learning preferences and available time."
+        ),
+        "weeks": roadmap_weeks,
+    }
+
+
+def generate_ai_roadmap(profile, role_name, gaps, history):
+    """
+    Generate the complete roadmap using one Gemini request.
+    """
+
+    api_key = get_gemini_api_key()
+
+    if not api_key:
+        raise RuntimeError("Gemini API key is missing.")
+
+    if genai is None:
+        raise RuntimeError("Google GenAI SDK is unavailable.")
+
+    details = get_role_details(role_name) or {}
+
+    assessment_history = [
+        item for item in history
+        if item.get("role") == role_name
+    ]
+
+    current_skills = profile.get("current_skills", {}) or {}
+
+    gap_context = [
+        {
+            "skill": item["skill"],
+            "current_level": item["current"],
+            "required_level": item["required"],
+            "status": item["status"],
+        }
+        for item in gaps
+    ]
+
+    prompt = f"""
+You are an expert career mentor and technical curriculum designer.
+
+Create a highly personalised learning roadmap for a student.
+
+STUDENT PROFILE:
+{json.dumps(profile, ensure_ascii=False)}
+
+TARGET ROLE:
+{role_name}
+
+CAREER DOMAIN:
+{details.get("domain", "")}
+
+REQUIRED SKILLS:
+{json.dumps(details.get("skills", []), ensure_ascii=False)}
+
+OPTIONAL SKILLS:
+{json.dumps(details.get("optional_skills", []), ensure_ascii=False)}
+
+SUGGESTED PROJECTS:
+{json.dumps(details.get("projects", []), ensure_ascii=False)}
+
+SKILL GAP ANALYSIS:
+{json.dumps(gap_context, ensure_ascii=False)}
+
+ASSESSMENT HISTORY:
+{json.dumps(assessment_history, ensure_ascii=False)}
+
+CURRENT SKILLS:
+{json.dumps(current_skills, ensure_ascii=False)}
+
+LEARNING PREFERENCES:
+{json.dumps(profile.get("learning_preferences", []), ensure_ascii=False)}
+
+LEARNING CONSTRAINTS:
+{profile.get("constraints", "")}
+
+TIME AVAILABLE:
+{profile.get("learning_hours_per_week", 10)} hours per week.
+
+TARGET DURATION:
+{profile.get("target_timeline_weeks", 12)} weeks.
+
+IMPORTANT PERSONALISATION RULES:
+
+1. Do not treat the student as a complete beginner if they already
+   have relevant skills or experience.
+2. Prioritise assessment weaknesses and major skill gaps.
+3. Do not waste weeks teaching skills the student already knows well.
+4. Include required skills before optional skills.
+5. Use projects and experience the student already has as a foundation.
+6. Make the difficulty increase gradually.
+7. Respect the weekly time limit.
+8. Respect the student's learning preferences and constraints.
+9. Distribute project milestones throughout the roadmap.
+10. Every week must have specific, actionable learning activities.
+11. Avoid vague tasks such as "learn the basics" without specifying topics.
+12. Make the plan realistic for the student's target role.
+13. Include a mixture of learning, practice, implementation and revision.
+14. Do not invent completed projects, certifications or experience.
+
+Return ONLY valid JSON using this structure:
+
+{{
+  "personalisation_summary": "Explain why this roadmap is suitable for this student.",
+  "weeks": [
+    {{
+      "week": 1,
+      "title": "Specific weekly title",
+      "skill_focus": ["Skill 1", "Skill 2"],
+      "objectives": ["Measurable objective"],
+      "topics": ["Specific topic 1", "Specific topic 2"],
+      "tasks": [
+        {{
+          "id": "w1_task1",
+          "title": "Specific task title",
+          "description": "Detailed actionable instructions",
+          "hours": 2,
+          "category": "Learning"
+        }}
+      ],
+      "deliverable": "Something concrete the student must produce.",
+      "completion_criteria": ["Measurable completion condition"],
+      "project": "Project milestone or null",
+      "estimated_hours": 10
+    }}
+  ]
+}}
+
+Generate exactly {profile.get("target_timeline_weeks", 12)} weeks.
+
+Each week must have 3 to 5 tasks.
+Task hours must add up to approximately the available weekly hours.
+Use realistic topics and projects for this specific role.
+"""
+
+    client = genai.Client(api_key=api_key)
+
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=prompt,
+        config={"response_mime_type": "application/json"},
+    )
+
+    result = json.loads(response.text)
+
+    generated_weeks = result.get("weeks", [])
+
+    expected_weeks = int(
+        profile.get("target_timeline_weeks", 12)
+    )
+
+    if len(generated_weeks) != expected_weeks:
+        raise ValueError(
+            f"Expected {expected_weeks} weeks but received "
+            f"{len(generated_weeks)}."
+        )
+
+    for index, week in enumerate(generated_weeks, start=1):
+        week["week"] = index
+
+        tasks = week.get("tasks", [])
+
+        if not isinstance(tasks, list) or not 3 <= len(tasks) <= 5:
+            raise ValueError(
+                f"Week {index} does not have 3 to 5 valid tasks."
+            )
+
+        for task_index, task in enumerate(tasks, start=1):
+            task["id"] = f"w{index}_task{task_index}"
+            task["completed"] = False
+
+            task["hours"] = max(
+                0,
+                float(task.get("hours", 0))
+            )
+
+    result["role"] = role_name
+    result["duration_weeks"] = expected_weeks
+    result["hours_per_week"] = int(
+        profile.get("learning_hours_per_week", 10)
+    )
+    result["total_hours"] = (
+        expected_weeks * result["hours_per_week"]
+    )
+
+    return result
+
+
+def generate_learning_roadmap(profile, history):
     role_name = get_recommended_role(profile)
 
     if not role_name:
-        return [], None
+        return None, None, None
 
     gaps = calculate_skill_gaps({
         **profile,
         "target_role": role_name,
     })
 
-    skills = [
-        item["skill"]
-        for item in gaps
-        if item["status"] != "Requirement met"
-    ]
+    fingerprint = get_roadmap_fingerprint(profile, history)
 
-    if not skills:
-        skills = list(CAREER_REQUIREMENTS.get(role_name, {}).keys())
+    saved = get_roadmap(
+        profile.get("student_id"),
+        fingerprint
+    )
 
-    if not skills:
-        return [], role_name
+    if saved:
+        return saved["roadmap"], fingerprint, "Saved roadmap"
 
-    details = get_role_details(role_name) or {}
-    projects = details.get("projects", []) or []
+    try:
+        roadmap = generate_ai_roadmap(
+            profile,
+            role_name,
+            gaps,
+            history
+        )
+        source = "AI-generated roadmap"
 
-    weeks = int(profile.get("target_timeline_weeks", 12))
-    hours = int(profile.get("learning_hours_per_week", 10))
+    except Exception as error:
+        st.warning(
+            "Gemini could not generate the roadmap. "
+            "A detailed local roadmap is being used instead. "
+            f"Reason: {error}"
+        )
 
-    activities = [
-        "Learn fundamentals and understand core concepts.",
-        "Solve exercises and practise important concepts.",
-        "Build practical exercises or a mini project.",
-        "Revise concepts and test your understanding.",
-    ]
+        roadmap = create_local_roadmap(
+            profile,
+            role_name,
+            gaps
+        )
+        source = "Local fallback roadmap"
 
-    roadmap = []
-
-    for week in range(1, weeks + 1):
-
-        skill = skills[(week - 1) % len(skills)]
-        cycle = (week - 1) // len(skills)
-        activity = activities[min(cycle, 3)]
-        project = None
-
-        if week == weeks and projects:
-            activity = (
-                "Complete your final project and revise key concepts."
-            )
-            project = projects[0]
-
-        roadmap.append({
-            "week": week,
-            "skill": skill,
-            "hours": hours,
-            "activity": activity,
-            "project": project,
-        })
-
-    return roadmap, role_name
+    return roadmap, fingerprint, source
 
 
 # ==================================================
@@ -594,6 +1164,83 @@ def display_written_result(result):
 
 def get_role_skills(role_name):
     return list(CAREER_REQUIREMENTS.get(role_name, {}).keys())
+
+
+def render_track_level_area(history, role, skills, track, mode):
+    """
+    Render the next available assessment level for one independent track.
+    A score of at least 60% unlocks the next level.
+    """
+
+    initial_attempt = get_latest_track_attempt(
+        history, role, track
+    )
+
+    # The initial assessment is already displayed separately above.
+    if not initial_attempt:
+        return
+
+    initial_score = float(initial_attempt.get("score", 0))
+
+    # If the initial assessment was failed, allow a fresh attempt.
+    if initial_score < 60:
+        st.warning(
+            f"{track} initial assessment score was "
+            f"{initial_score:g}%. You need 60% to unlock Level 1."
+        )
+
+        level = 0
+        attempt = get_level_attempt(
+            history, role, level, mode
+        )
+        mode_label = track
+
+    else:
+        level = get_level(history, mode, role)
+
+        # Check whether the final level has already been passed.
+        if level >= 3:
+            final_attempt = get_latest_track_attempt(
+                history, role, f"Level 3 {track}"
+            )
+
+            if final_attempt and float(
+                final_attempt.get("score", 0)
+            ) >= 60:
+                st.success(
+                    f"Congratulations! You have completed all "
+                    f"levels of the {track} track."
+                )
+                return
+
+        attempt = get_level_attempt(
+            history, role, level, mode
+        )
+        mode_label = f"Level {level} {track}"
+
+    st.divider()
+    st.subheader(f"{mode_label} Assessment")
+
+    if level > 0:
+        st.info(
+            f"Level {level} is unlocked. Score at least 60% "
+            "to progress to the next level."
+        )
+
+    if mode == "mcq":
+        render_mcq_assessment(
+            role, skills, level, attempt, mode_label
+        )
+    else:
+        render_written_assessment(
+            role,
+            skills,
+            level,
+            attempt,
+            mode,
+            mode_label,
+        )
+
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
@@ -1608,6 +2255,7 @@ if profile:
             st.divider()
 
 
+    
     # ==================================================
     # 13.3 PERSONALISED ROADMAP
     # ==================================================
@@ -1616,116 +2264,267 @@ if profile:
 
         st.subheader("Your Personalised Learning Roadmap")
 
-        roadmap, roadmap_role = generate_learning_roadmap(profile)
+        history = get_attempt_history(profile)
+
+        fingerprint = get_roadmap_fingerprint(profile, history)
+
+        saved_roadmap = get_roadmap(
+            profile.get("student_id"),
+            fingerprint
+        )
+
+        if saved_roadmap:
+            roadmap = saved_roadmap["roadmap"]
+            source = roadmap.get("source", "Saved roadmap (original source unknown)")
+        else:
+            roadmap = None
+            source = None
+
+        col1, col2 = st.columns([3, 1])
+
+        with col1:
+            st.write(
+                "A learning plan built around your skills, "
+                "assessment results, experience and career goal."
+            )
+
+        with col2:
+            regenerate = st.button(
+                "Regenerate Roadmap",
+                use_container_width=True,
+                key="regenerate_roadmap"
+            )
+
+        if regenerate:
+            roadmap = None
+            saved_roadmap = None
+
+        if roadmap is None:
+
+            if st.button(
+                "Generate My Personalised Roadmap",
+                type="primary",
+                use_container_width=True,
+                key="generate_personalised_roadmap"
+            ) or regenerate:
+
+                with st.spinner(
+                    "Building your personalised career roadmap..."
+                ):
+
+                    gaps = calculate_skill_gaps({
+                        **profile,
+                        "target_role": role,
+                    })
+
+                    try:
+                        roadmap = generate_ai_roadmap(
+                            profile,
+                            role,
+                            gaps,
+                            history
+                        )
+                        source = "AI-generated roadmap"
+
+                    except Exception as error:
+                        st.warning(
+                            "AI generation is unavailable. "
+                            "Using the detailed local fallback. "
+                            f"Details: {error}"
+                        )
+
+                        roadmap = create_local_roadmap(
+                            profile,
+                            role,
+                            gaps
+                        )
+                        source = "Local fallback roadmap"
+
+                    fingerprint = get_roadmap_fingerprint(
+                        profile,
+                        history
+                    )
+
+                    roadmap["source"] = source
+                    save_roadmap(
+                        profile.get("student_id"),
+                        role,
+                        fingerprint,
+                        roadmap
+                    )
+
+                    st.rerun()
 
         if roadmap:
 
-            st.success(
-                f"Learning path: {roadmap_role}"
+            st.success(f"Roadmap source: {source}")
+
+            weeks = roadmap.get("weeks", [])
+
+            total_tasks = sum(
+                len(week.get("tasks", []))
+                for week in weeks
             )
 
-            c1, c2, c3 = st.columns(3)
+            completed_tasks = sum(
+                1
+                for week in weeks
+                for task in week.get("tasks", [])
+                if task.get("completed", False)
+            )
+
+            completion = (
+                completed_tasks / total_tasks
+                if total_tasks else 0
+            )
+
+            c1, c2, c3, c4 = st.columns(4)
 
             c1.metric(
-                "Duration",
-                f"{len(roadmap)} weeks",
+                "Target Role",
+                role
             )
 
             c2.metric(
-                "Hours / Week",
-                f"{profile.get('learning_hours_per_week', 10)} hrs",
+                "Duration",
+                f"{roadmap.get('duration_weeks', len(weeks))} weeks"
             )
 
             c3.metric(
-                "Total Hours",
-                (
-                    f"{len(roadmap) * profile.get('learning_hours_per_week', 10)} hrs"
-                ),
+                "Total Learning Hours",
+                roadmap.get("total_hours", 0)
             )
+
+            c4.metric(
+                "Tasks Completed",
+                f"{completed_tasks}/{total_tasks}"
+            )
+
+            st.write("### Overall Roadmap Progress")
+
+            st.progress(completion)
 
             st.caption(
-                "Suggested weekly allocation: 40% concepts, "
-                "40% practical work, 20% revision and assessment."
+                f"{round(completion * 100)}% of your roadmap tasks completed."
             )
 
-            for item in roadmap:
+            st.divider()
+
+            st.write("### Why this roadmap is personalised")
+
+            st.write(
+                roadmap.get(
+                    "personalisation_summary",
+                    "This roadmap is based on your profile and target role."
+                )
+            )
+
+            for week in weeks:
+
+                week_number = week.get("week", 0)
+                tasks = week.get("tasks", [])
+
+                week_completed = sum(
+                    1 for task in tasks
+                    if task.get("completed", False)
+                )
+
+                week_progress = (
+                    week_completed / len(tasks)
+                    if tasks else 0
+                )
 
                 with st.expander(
-                    f"Week {item['week']} — {item['skill']}"
+                    f"Week {week_number}: {week.get('title', 'Learning Plan')} "
+                    f"— {week_completed}/{len(tasks)} tasks completed",
+                    expanded=(week_number == 1)
                 ):
 
-                    st.write(
-                        f"**Time:** {item['hours']} hours"
-                    )
+                    st.progress(week_progress)
 
-                    st.write(
-                        f"**Activity:** {item['activity']}"
-                    )
+                    st.write("### Learning Objectives")
 
-                    if item["project"]:
-                        st.success(
-                            f"**Final Project:** {item['project']}"
+                    for objective in week.get("objectives", []):
+                        st.write(f"- {objective}")
+
+                    st.write("### Topics to Cover")
+
+                    for topic in week.get("topics", []):
+                        st.write(f"- {topic}")
+
+                    st.write("### Weekly Tasks")
+
+                    for task in tasks:
+
+                        task_id = task.get("id", "")
+                        task_key = (
+                            f"roadmap_{fingerprint}_"
+                            f"{week_number}_{task_id}"
                         )
 
-        else:
+                        completed = st.checkbox(
+                            f"{task.get('title', 'Task')} "
+                            f"({task.get('hours', 0)} hrs)",
+                            value=task.get("completed", False),
+                            key=task_key
+                        )
 
-            st.warning(
-                "A roadmap could not be generated."
+                        if completed != task.get("completed", False):
+
+                            update_roadmap_task(
+                                profile.get("student_id"),
+                                fingerprint,
+                                week_number,
+                                task_id,
+                                completed
+                            )
+
+                            st.rerun()
+
+                        st.caption(
+                            f"{task.get('category', 'Activity')}: "
+                            f"{task.get('description', '')}"
+                        )
+
+                    st.write("### Expected Deliverable")
+
+                    st.info(
+                        week.get(
+                            "deliverable",
+                            "Complete the week's practical work."
+                        )
+                    )
+
+                    st.write("### Completion Criteria")
+
+                    for criterion in week.get(
+                        "completion_criteria", []
+                    ):
+                        st.write(f"- {criterion}")
+
+                    if week.get("project"):
+                        st.success(
+                            f"**Project milestone:** {week['project']}"
+                        )
+
+                    st.caption(
+                        f"Estimated time: "
+                        f"{week.get('estimated_hours', 0)} hours"
+                    )
+
+            st.divider()
+
+            st.caption(
+                "Your roadmap and task completion status are saved "
+                "in the PathPilot database."
             )
 
-
-    def render_track_level_area(history, role, skills, track, mode):
-        """Render the next level button and active assessment inside its own track."""
-        st.divider()
-        st.subheader(f"{track} — Level Progress")
-
-        unlocked_level = get_level(history, track, role)
-        active_key = f"active_level_{role}_{mode}"
-
-        if unlocked_level == 0:
-            st.warning(
-                "Pass the initial assessment with at least 60% to unlock Level 1 "
-                "for this track."
-            )
-            return
-
-        level_three = next((
-            item for item in reversed(history or [])
-            if item.get("role") == role
-            and item.get("mode") == f"Level 3 {track}"
-        ), None)
-        if level_three and float(level_three.get("score", 0) or 0) >= 60:
-            st.success("You have completed all three levels for this assessment type.")
-            return
-
-        level = min(unlocked_level, 3)
-        attempt = get_level_attempt(history, role, level, mode=track)
-        st.success(f"Level {level} unlocked: {LEVEL_NAMES.get(level, f'Level {level}')} ")
-
-        if st.session_state.get(active_key) != level:
-            if st.button(
-                f"Generate Level {level} {track} Assessment",
-                type="primary",
-                key=f"generate_{role}_{mode}_level_{level}",
-                use_container_width=True,
-            ):
-                st.session_state[active_key] = level
-                st.rerun()
-            return
-
-        if st.button(
-            "Hide this assessment",
-            key=f"hide_{role}_{mode}_level_{level}",
-        ):
-            st.session_state[active_key] = None
-            st.rerun()
-
-        st.caption(f"Attempt {attempt} · This track progresses independently.")
-        mode_label = f"Level {level} {track}"
-        if mode == "mcq":
-            render_mcq_assessment(role, skills, level, attempt, mode_label)
         else:
-            render_written_assessment(role, skills, level, attempt, mode, mode_label)
+
+            st.info(
+                "Generate your personalised roadmap to see your "
+                "weekly learning plan."
+            )
 
 
 
